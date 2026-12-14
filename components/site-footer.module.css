@@ -1,0 +1,149 @@
+.footer {
+  color: #0b1638;
+  font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+}
+
+.campaign {
+  margin-top: clamp(20px, 3vw, 36px);
+  padding: clamp(17px, 3vw, 29px) clamp(14px, 4vw, 36px);
+  border: 1px solid #ead4d5;
+  border-radius: 8px;
+  background: #faf7f4;
+  text-align: center;
+}
+
+.campaign h2 {
+  margin: 0;
+  font-size: clamp(1.48rem, 2.65vw, 2.15rem);
+  font-weight: 740;
+  letter-spacing: -.036em;
+  line-height: 1.18;
+  text-wrap: balance;
+}
+
+.campaign p {
+  margin: 7px 0 15px;
+  color: #495970;
+  font-size: .92rem;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.campaignActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 9px;
+}
+
+.campaignActions > a {
+  min-width: min(100%, 154px);
+  min-height: 54px;
+}
+
+.campaignActions > a:first-child {
+  min-width: min(100%, 216px);
+  min-height: 58px;
+  font-size: 1rem;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 24px 40px;
+  padding-block: 28px 19px;
+}
+
+.eyebrow {
+  margin: 0 0 5px;
+  color: #80551e;
+  font-size: .71rem;
+  font-weight: 725;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+
+.details h2 {
+  margin: 0 0 6px;
+  font-size: 1.24rem;
+  font-weight: 730;
+  letter-spacing: -.025em;
+}
+
+.details h3 {
+  margin: 0;
+  font-size: .92rem;
+}
+
+.details address {
+  max-width: 55ch;
+  color: #495970;
+  font-size: .9rem;
+  font-style: normal;
+  overflow-wrap: anywhere;
+}
+
+.details a,
+.bottom a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: #142d85;
+  font-weight: 660;
+}
+
+.directions {
+  gap: 6px;
+  margin-top: 3px;
+  font-size: .88rem;
+}
+
+.phones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+}
+
+.bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 20px;
+  padding-block: 10px 15px;
+  border-top: 1px solid #d7ddea;
+  font-size: .8rem;
+}
+
+.bottom p {
+  margin: 0;
+  color: #495970;
+}
+
+.bottom p span {
+  display: inline-block;
+  margin-inline-start: 10px;
+}
+
+.bottom nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+@media (max-width: 680px) {
+  .campaignActions {
+    flex-direction: column;
+  }
+
+  .details {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding-block: 21px 14px;
+  }
+
+  .bottom p span {
+    display: block;
+    margin-inline-start: 0;
+  }
+}

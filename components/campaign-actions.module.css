@@ -1,0 +1,71 @@
+.action {
+  --campaign-red: #c71926;
+  --campaign-hover: #aa1420;
+  --campaign-ink: #a91120;
+  --campaign-soft: #fff3f3;
+  --campaign-line: #ebc7cb;
+  display: inline-flex;
+  min-width: 0;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: .92rem;
+  font-weight: 740;
+  line-height: 1.16;
+  overflow-wrap: anywhere;
+  text-align: left;
+  text-decoration: none;
+}
+
+.action svg {
+  flex: none;
+}
+
+.action small {
+  display: block;
+  margin-top: 2px;
+  font-size: .74em;
+  font-weight: 660;
+}
+
+.solid {
+  border-color: var(--campaign-red);
+  background: var(--campaign-red);
+  color: #fff;
+}
+
+.solid:is(:hover, :active, [aria-current]) {
+  border-color: var(--campaign-hover);
+  background: var(--campaign-hover);
+}
+
+.soft {
+  border-color: var(--campaign-line);
+  background: var(--campaign-soft);
+  color: var(--campaign-ink);
+}
+
+.soft:is(:hover, :active, [aria-current]) {
+  border-color: var(--campaign-ink);
+  background: #ffe7e8;
+}
+
+.royal {
+  border-color: #142d85;
+  background: #142d85;
+  color: #fff;
+}
+
+.royal:is(:hover, :active, [aria-current]) {
+  border-color: #102469;
+  background: #102469;
+}
+
+.action:focus-visible {
+  outline: 2px solid #2454d1;
+  outline-offset: 3px;
+}

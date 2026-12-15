@@ -10,7 +10,7 @@ test('default state has provisional categories and no public destinations', () =
   const result = resolveAnswerKeys();
   assert.equal(result.status, 'unreleased');
   assert.equal(result.clarification.status, 'unreleased');
-  assert.equal(result.rows.length, 4);
+  assert.deepEqual(result.rows.map(row => row.title), ['Standard 9', 'Standard 10', 'Standard 11']);
   assert.ok(result.rows.every(row => row.status === 'unreleased' && !Object.hasOwn(row, 'href')));
   assert.deepEqual(resolveAnswerKeys(''), result);
 });

@@ -65,6 +65,17 @@
   background: #102469;
 }
 
+.preparation {
+  border-color: #16713d;
+  background: #16713d;
+  color: #fff;
+}
+
+.preparation:is(:hover, :active) {
+  border-color: #0e5a2d;
+  background: #0e5a2d;
+}
+
 .action:focus-visible {
   outline: 2px solid #2454d1;
   outline-offset: 3px;

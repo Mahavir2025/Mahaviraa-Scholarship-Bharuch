@@ -77,7 +77,7 @@ export default function ScholarshipHero({ phase, actions, results, preparationKi
               <section className={styles.preparationCard} aria-labelledby="hero-preparation-title">
                 <h2 id="hero-preparation-title">Prepare with confidence</h2>
                 <p>Official study material from Mahavir Classes.</p>
-                <PreparationKitLink kit={featureKit} label={`Get ${featureKit.title}`} className={styles.heroKitButton} emphasized />
+                <PreparationKitLink kit={featureKit} label={`Get ${featureKit.title}`} className={styles.heroKitButton} />
               </section>
               <HallTicketAction available={actions.showHallTicket} />
             </div>

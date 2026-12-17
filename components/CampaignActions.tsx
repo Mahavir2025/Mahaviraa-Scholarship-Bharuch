@@ -48,7 +48,7 @@ export default function CampaignActions({ actions, preparationKit, className, he
       {promoteHall && hallTicket}
       {preparationKit && (
         <PreparationKitLink kit={preparationKit} label={header ? preparationKit.title : `Get ${preparationKit.title}`}
-          emphasized={actions.primary === 'preparation-kit'} onClick={onNavigate} />
+          onClick={onNavigate} />
       )}
       {!promoteHall && (!promoteKeys || !preparationKit) && hallTicket}
     </div>

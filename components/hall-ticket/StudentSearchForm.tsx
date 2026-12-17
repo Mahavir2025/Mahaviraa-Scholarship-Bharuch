@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { maxNameLength, maxSeatLength, validSeatNumber, validStudentName, type SearchFields, type SearchFilters } from '../../lib/hall-ticket.mjs';
+import { maxNameLength, maxSeatLength, validSeatNumber, validStudentName, type SearchFields } from '../../lib/hall-ticket.mjs';
 import styles from './hall-ticket.module.css';
 
 export type SearchMode = keyof SearchFields;
@@ -15,8 +15,6 @@ type Props = {
   onModeChange: (mode: SearchMode) => void;
   onChange: (value: string) => void;
   onContinue: () => void;
-  filters: SearchFilters;
-  onFilters: (filters: SearchFilters) => void;
   onRefine: () => void;
   children?: ReactNode;
   results?: ReactNode;
@@ -26,7 +24,7 @@ type Props = {
 };
 
 export default function StudentSearchForm({
-  mode, value, onModeChange, onChange, onContinue, filters, onFilters, onRefine, children, results, pending, disabled, submitLabel,
+  mode, value, onModeChange, onChange, onContinue, onRefine, children, results, pending, disabled, submitLabel,
 }: Props) {
   const id = useId();
   const [submitted, setSubmitted] = useState(false);
@@ -96,26 +94,6 @@ export default function StudentSearchForm({
             )}
           </div>
         ))}
-        {byName && !results && (
-          <details className={styles.filters} open={filters.admissionStandard || filters.medium ? true : undefined}>
-            <summary>Optional filters</summary>
-            <div className={styles.filterFields}>
-              <div className={styles.field}>
-                <label htmlFor={`${id}-standard`}>Admission standard</label>
-                <select id={`${id}-standard`} value={filters.admissionStandard ?? ''} disabled={pending}
-                  onChange={event => onFilters({ ...filters, admissionStandard: event.currentTarget.value as SearchFilters['admissionStandard'] })}>
-                  <option value="">Any standard</option>
-                  <option value="9">Standard 9</option><option value="10">Standard 10</option><option value="11">Standard 11</option>
-                </select>
-              </div>
-              <div className={styles.field}>
-                <label htmlFor={`${id}-medium`}>Medium</label>
-                <input id={`${id}-medium`} type="text" maxLength={120} placeholder="e.g. Gujarati" value={filters.medium ?? ''}
-                  readOnly={pending} onChange={event => onFilters({ ...filters, medium: event.currentTarget.value })} />
-              </div>
-            </div>
-          </details>
-        )}
         {results && (
           <button className={styles.secondary} type="button" disabled={pending} onClick={() => {
             onRefine();

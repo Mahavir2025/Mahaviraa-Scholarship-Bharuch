@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { hallTicketClient, HallTicketRequestError, type PdfLinks } from '../lib/hall-ticket-client';
-import type { SearchFields, SearchFilters, SearchResult, Ticket } from '../lib/hall-ticket.mjs';
+import type { SearchFields, SearchResult, Ticket } from '../lib/hall-ticket.mjs';
 import HallTicketCaptcha, { type CaptchaAnswer } from './hall-ticket/HallTicketCaptcha';
 import StudentSearchForm, { type SearchMode } from './hall-ticket/StudentSearchForm';
 import VerificationStep from './hall-ticket/VerificationStep';
@@ -25,7 +25,6 @@ function messageFor(error: unknown, fallback: string) {
     case 'TOO_MANY_REQUESTS': return 'Too many requests. Wait a moment and try again.';
     case 'ACCESS_DENIED': return 'Access is unavailable. Contact the exam office for help.';
     case 'INVALID_INPUT': return 'Check your search details and try again.';
-    case 'SEARCH_UPGRADE_REQUIRED': return 'Filters are temporarily unavailable. Clear them or search by seat number.';
     case 'SEARCH_CHANGED': return 'This selection is out of date. Search again to continue.';
     case 'TICKET_UNAVAILABLE': return 'This ticket is unavailable. Contact the exam office for help.';
     case 'NOT_RELEASED': return 'The exam office has not released this PDF yet.';
@@ -37,7 +36,6 @@ function messageFor(error: unknown, fallback: string) {
 export default function HallTicket({ demo, publicSearch, localOperator }: { demo: boolean; publicSearch?: boolean; localOperator?: boolean }) {
   const [mode, setMode] = useState<SearchMode>('name');
   const [queries, setQueries] = useState<SearchFields>({ name: '', seat: '' });
-  const [filters, setFilters] = useState<SearchFilters>({});
   const [view, setView] = useState<View>({ stage: 'search' });
   const [captcha, setCaptcha] = useState<CaptchaAnswer | null>(null);
   const [captchaAttempt, setCaptchaAttempt] = useState(0);
@@ -45,7 +43,7 @@ export default function HallTicket({ demo, publicSearch, localOperator }: { demo
   const request = useRef<AbortController | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const previousStage = useRef<View['stage']>('search');
-  const criteria = mode === 'name' ? { name: queries.name, seat: '', ...filters } : { name: '', seat: queries.seat };
+  const criteria = mode === 'name' ? { name: queries.name, seat: '' } : { name: '', seat: queries.seat };
 
   useEffect(() => () => request.current?.abort(), []);
 
@@ -206,7 +204,7 @@ export default function HallTicket({ demo, publicSearch, localOperator }: { demo
           if (results) refine();
           else if (view.error) goTo({ stage: 'search' });
         }} onContinue={publicSearch ? searchPublic : () => goTo({ stage: 'verify' })}
-          filters={filters} onFilters={setFilters} onRefine={refine}
+          onRefine={refine}
           pending={!!searching || !!results?.loadingRef} disabled={publicSearch && !captcha}
           submitLabel="Find My Hall Ticket"
           results={results && <StudentSearchResults byName={mode === 'name'} result={results.result}

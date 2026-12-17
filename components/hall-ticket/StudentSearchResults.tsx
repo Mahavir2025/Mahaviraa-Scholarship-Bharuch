@@ -22,7 +22,7 @@ export default function StudentSearchResults({ result, byName, loadingRef, error
       ) : (
         <>
           <p className={styles.resultMessage}>{truncated
-            ? `Showing the ${matches.length} closest matches. Add another name or use the optional filters to narrow your search.`
+            ? `Showing the ${matches.length} closest matches. Enter more of the student’s name or search by seat number.`
             : matches.length === 1 ? '1 matching registration' : `${matches.length} matching registrations`}</p>
           <ul className={styles.matchList} role="list" aria-label="Matching registrations">
             {matches.map(match => (

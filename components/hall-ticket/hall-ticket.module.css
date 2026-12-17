@@ -197,8 +197,7 @@
   line-height: 1.35;
 }
 
-.field input,
-.field select {
+.field input {
   display: block;
   width: 100%;
   min-height: 48px;
@@ -288,31 +287,9 @@
   background: #f0f3fc;
 }
 
-.workspace :is(a, button, input, select, summary, iframe, [tabindex="-1"]):focus-visible {
+.workspace :is(a, button, input, iframe, [tabindex="-1"]):focus-visible {
   outline: 2px solid #2454d1;
   outline-offset: 3px;
-}
-
-.filters {
-  min-width: 0;
-  border: 1px solid var(--ticket-line);
-  border-radius: 8px;
-  background: #f7f8fb;
-}
-
-.filters summary {
-  min-height: 48px;
-  box-sizing: border-box;
-  padding: 13px 12px;
-  color: var(--ticket-navy);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.filterFields {
-  display: grid;
-  gap: 12px;
-  padding: 0 12px 12px;
 }
 
 .pdfViewer {
@@ -396,10 +373,6 @@
 }
 
 @media (min-width: 600px) {
-  .filterFields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .pdfViewer {
     width: min(calc(100% - 48px), 1000px);
     height: min(calc(100dvh - 48px), 860px);

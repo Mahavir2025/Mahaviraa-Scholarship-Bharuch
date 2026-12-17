@@ -6,6 +6,7 @@ import { publicHallTicketConfig } from '../lib/server/hall-ticket-public-securit
 import { issueSession, readSession, sessionCookieName, sessionLifetime } from '../lib/server/hall-ticket-verification.mjs';
 import { localAcceptanceConfig } from '../lib/server/hall-ticket-local-policy.mjs';
 import { phaseEnv, verificationFixture } from './fixtures/hall-ticket-verification.mjs';
+import { rankedRows } from './fixtures/apps-script.mjs';
 
 const query = { seat: '000201' };
 const searchBody = (token, answer, fields = query) => ({ operation: 'search', ...fields, captcha: { token, answer } });
@@ -141,8 +142,27 @@ test('name-only, seat-only, combined and conflicting criteria preserve approved 
     assert.deepEqual(data.matches.map(match => match.seat), expected);
     assert.doesNotMatch(JSON.stringify(data), /PRIVATE_|OFFLINE_|studentRef|drive\.google|0000000000/);
   }
-  assert.deepEqual((await fixture.search({ name: 'Fixture' })).data, { matches: [], truncated: true });
+  const broad = (await fixture.search({ name: 'Fixture' })).data;
+  assert.equal(broad.matches.length, 10);
+  assert.equal(broad.truncated, false);
   assert.equal((await fixture.search({})).status, 400);
+});
+
+test('ten ranked results receive usable grants and a refinement consumes a fresh CAPTCHA', async () => {
+  const fixture = verificationFixture({ rows: rankedRows(), released: true });
+  const { token, answer } = await fixture.challenge();
+  const first = await fixture.call(searchBody(token, answer, { name: 'Patel' }));
+  assert.equal(first.status, 200);
+  assert.equal(first.data.matches.length, 10);
+  assert.equal(first.data.truncated, true);
+  const { ref } = first.data.matches.at(-1);
+  const selected = await fixture.call({ operation: 'ticket', ref }, { cookie: first.cookie });
+  assert.equal(selected.status, 200);
+  assert.equal((await fixture.call({}, { cookie: selected.cookie, ref })).status, 200);
+  const criteria = { name: 'Raj Patel', admissionStandard: '10', medium: 'Gujarati' };
+  assert.equal((await fixture.call(searchBody(token, answer, criteria))).data.code, 'CAPTCHA_EXPIRED');
+  const refined = await fixture.search(criteria);
+  assert.deepEqual(refined.data.matches.map(match => match.name), ['Patel Raj']);
 });
 
 test('an encrypted result grant is limited to its search, rejects tampering and expires', async () => {

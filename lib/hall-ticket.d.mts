@@ -1,7 +1,8 @@
 export type CurrentStandard = '8' | '9' | '10';
 export type AdmissionStandard = '9' | '10' | '11';
-export type Criteria = { name?: string; seat?: string };
-export type SearchFields = Required<Criteria>;
+export type SearchFilters = { admissionStandard?: '' | AdmissionStandard; medium?: string };
+export type SearchFields = { name: string; seat: string };
+export type Criteria = Partial<SearchFields> & SearchFilters;
 
 export type Student = {
   name: string;
@@ -29,4 +30,5 @@ export function normalizeStudentName(value: string): string;
 export function validStudentName(value: unknown): value is string;
 export function normalizeSeatNumber(value: string): string;
 export function validSeatNumber(value: unknown): value is string;
-export function parseSearchCriteria(value: unknown): SearchFields | null;
+export function nameRank(name: string, normalizedQuery: string): number | null;
+export function parseSearchCriteria(value: unknown): (SearchFields & SearchFilters) | null;

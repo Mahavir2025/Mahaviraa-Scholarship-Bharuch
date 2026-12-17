@@ -5,9 +5,10 @@ import styles from './hall-ticket.module.css';
 type Challenge = { image: string; token: string };
 export type CaptchaAnswer = { token: string; answer: string };
 
-export default function HallTicketCaptcha({ onAnswer, disabled }: {
+export default function HallTicketCaptcha({ onAnswer, disabled, fresh }: {
   onAnswer: (value: CaptchaAnswer | null) => void;
   disabled?: boolean;
+  fresh?: boolean;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ attempt: number; challenge: Challenge | null } | null>(null);
@@ -45,10 +46,12 @@ export default function HallTicketCaptcha({ onAnswer, disabled }: {
   }
 
   return (
-    <div className={styles.field}>
-      <label htmlFor="hall-captcha-answer">Enter the six characters</label>
+    <div className={`${styles.field} ${styles.captcha}`}>
+      <label htmlFor="hall-captcha-answer">{fresh ? 'Enter a new code for this search' : 'Enter the six characters'}</label>
       <div className={styles.captchaControls}>
-        {challenge && <Image unoptimized src={challenge.image} alt="Verification code image" width={224} height={64} />}
+        <div className={styles.captchaImage}>
+          {challenge && <Image unoptimized src={challenge.image} alt="Verification code image" width={224} height={64} />}
+        </div>
         <button className={styles.secondary} type="button" onClick={refresh} disabled={disabled}>Refresh code</button>
       </div>
       <input id="hall-captcha-answer" value={text} disabled={!challenge || disabled} type="text"

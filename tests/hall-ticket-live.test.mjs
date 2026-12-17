@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLiveHallTicketService, LiveHallTicketError, signedRequest } from '../lib/server/hall-ticket-live.mjs';
 import { createDemoHallTicketHandler } from '../lib/hall-ticket-demo-api.mjs';
-import { liveEnv, scriptFixture, secret } from './fixtures/apps-script.mjs';
+import { liveEnv, rankedRows, scriptFixture, secret } from './fixtures/apps-script.mjs';
 
 const code = expected => error => error instanceof LiveHallTicketError && error.code === expected;
 const context = { token: 'fixture-session' };
@@ -90,10 +90,47 @@ test('queries the signed spreadsheet workflow by name, by seat, and by both on t
   assert.deepEqual(await seats({ name: 'mIr   fIx', seat: '00a204' }), ['00A204']);
   assert.deepEqual(await seats({ name: 'Tara', seat: '00a204' }), []);
   assert.deepEqual(await seats(query('Riya')), ['000206', '000207']);
-  assert.deepEqual(await live.search(query('Fixture'), context), { matches: [], truncated: true });
+  const fixtureMatches = await live.search(query('Fixture'), context);
+  assert.equal(fixtureMatches.matches.length, 10);
+  assert.equal(fixtureMatches.truncated, false);
   assert.deepEqual(await seats(query('Duplicate')), []);
   assert.deepEqual(await seats({ seat: 'dUp008' }), []);
   assert.deepEqual(await seats({ name: 'Duplicate', seat: 'DUP008' }), []);
+});
+
+test('ranked search filters before the cap and returns exact names, words, prefixes and partial matches in order', async () => {
+  const rows = rankedRows();
+  // Use the short fixture first so all rank tiers can be checked rather than capped out by exact words.
+  const small = service(scriptFixture({ rows: rows.slice(0, 8) }));
+  const raj = await small.search(query(' rAJ '), context);
+  assert.deepEqual(raj.matches.map(match => match.name), ['Raj', 'Raj Patel', 'Patel Raj', 'Asha Raj Patel', 'Rajan Patelia', 'Suraj Patelia']);
+  const live = service(scriptFixture({ rows }));
+  for (const name of ['Raj', 'Patel']) {
+    const result = await live.search(query(name), context);
+    assert.equal(result.matches.length, 10);
+    assert.equal(result.truncated, true);
+    assert.equal(result.matches[0].name, name);
+  }
+  const words = await live.search(query('  pATel    RAJ  '), context);
+  assert.deepEqual(words.matches.slice(0, 2).map(match => match.name), ['Patel Raj', 'Raj Patel']);
+  const filtered = await live.search({ name: 'RAJ Patel', admissionStandard: '10', medium: '  GUJARATI  ' }, context);
+  assert.deepEqual(filtered.matches.map(match => match.seat), ['000403']);
+  assert.equal(filtered.truncated, false);
+  assert.equal((await live.search({ name: 'Raj', admissionStandard: '10', medium: 'English' }, context)).matches.length, 0);
+  await assert.rejects(live.search({ seat: '000403', medium: 'Gujarati' }, context), code('INVALID_INPUT'));
+});
+
+test('a legacy Apps Script deployment retains basic search until its version is upgraded', async () => {
+  const fixture = scriptFixture();
+  const transport = async (url, init) => {
+    const { operation } = JSON.parse(JSON.parse(init.body).payload);
+    if (operation === 'searchRanked') return Response.json({ ok: false, dataset: 'synthetic', error: 'INVALID_INPUT' });
+    return fixture.transport(url, init);
+  };
+  const live = service(fixture, { transport });
+  assert.equal((await live.search(query('Tara'), context)).matches.length, 2);
+  assert.deepEqual(await live.search(query('Fixture'), context), { matches: [], truncated: true });
+  await assert.rejects(live.search({ name: 'Tara', medium: 'English' }, context), code('SEARCH_UPGRADE_REQUIRED'));
 });
 
 test('adapter and Apps Script both reject empty, wildcard, malformed and legacy search input', async () => {

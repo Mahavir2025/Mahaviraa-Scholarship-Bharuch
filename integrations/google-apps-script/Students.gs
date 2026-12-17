@@ -4,7 +4,8 @@ const officialColumns_ = { StudentName: 1, SeatNo: 8, ExamClass: 9, ExamCenter: 
 const officialHeaders_ = { StudentName: 'StudentName', SeatNo: 'SeatNo', PdfUrl: 'Merged Doc URL - Hall Ticket' };
 const admissionGrades_ = ['9', '10', '11'];
 const currentGrades_ = ['8', '9', '10'];
-const resultLimit_ = 8;
+const legacyResultLimit_ = 8;
+const resultLimit_ = 10;
 
 function normalize_(value) {
   return typeof value === 'string' ? value.normalize('NFC').trim().replace(/\s+/gu, ' ') : '';
@@ -148,19 +149,23 @@ function validSeat_(value) {
 
 function readInput_(operation, input) {
   if (operation === 'health') return {};
-  if (operation === 'search') {
-    const { name = '', seat = '' } = input;
-    if (Object.keys(input).some(key => key !== 'name' && key !== 'seat') ||
-        typeof name !== 'string' || name.length > 100 || typeof seat !== 'string' || seat.length > 64) {
+  if (operation === 'search' || operation === 'searchRanked') {
+    const { name = '', seat = '', admissionStandard = '', medium = '' } = input;
+    const allowed = operation === 'searchRanked' ? ['name', 'seat', 'admissionStandard', 'medium'] : ['name', 'seat'];
+    if (Object.keys(input).some(key => !allowed.includes(key)) ||
+        typeof name !== 'string' || name.length > 100 || typeof seat !== 'string' || seat.length > 64 ||
+        !['', ...admissionGrades_].includes(admissionStandard) ||
+        typeof medium !== 'string' || medium.length > 120 || /[\u0000-\u001f\u007f]/u.test(medium)) {
       throw new Error('INVALID_INPUT');
     }
     // Keep validation aligned with lib/hall-ticket.mjs in the Next.js application.
     const nameKey = fold_(name);
     const seatText = seat.trim();
-    if ((!nameKey && !seatText) ||
+    const mediumKey = fold_(medium);
+    if ((!nameKey && !seatText) || (!nameKey && (admissionStandard || mediumKey)) ||
         (nameKey && (nameKey.length > 100 || (nameKey.match(/\p{L}/gu)?.length ?? 0) < 3 || !/^[\p{L}\p{M}\p{N} .'’\-]+$/u.test(nameKey))) ||
         (seatText && !validSeat_(seatText))) throw new Error('INVALID_INPUT');
-    return { name: nameKey, seat: seatText.toLowerCase() };
+    return { name: nameKey, seat: seatText.toLowerCase(), admissionStandard, medium: mediumKey };
   }
   if (typeof input.studentRef !== 'string' || !/^[a-f0-9]{64}$/.test(input.studentRef) ||
       (operation === 'ticket' && typeof input.includeDocument !== 'boolean')) throw new Error('INVALID_INPUT');
@@ -177,16 +182,57 @@ function search_(records, input) {
   for (const record of records) {
     if ((input.name && !fold_(record.name).includes(input.name)) ||
         (input.seat && record.seatKey !== input.seat)) continue;
-    if (matches.length === resultLimit_) return { matches: [], truncated: true };
+    if (matches.length === legacyResultLimit_) return { matches: [], truncated: true };
     matches.push({ ...summary_(record), studentRef: record.studentRef });
   }
   return { matches, truncated: false };
+}
+
+// Keep in sync with nameRank in lib/hall-ticket.mjs.
+function nameRank_(name, query) {
+  if (!query) return 0;
+  const normalized = fold_(name);
+  if (normalized === query) return 0;
+  const words = normalized.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  const terms = [...new Set(query.match(/[\p{L}\p{M}\p{N}]+/gu))];
+  let worst = 0;
+  let total = 0;
+  for (const term of terms) {
+    let score = 3;
+    for (const word of words) {
+      if (word === term) { score = 0; break; }
+      if (word.startsWith(term)) score = Math.min(score, 1);
+      else if (word.includes(term)) score = Math.min(score, 2);
+    }
+    if (score === 3) return null;
+    worst = Math.max(worst, score);
+    total += score;
+  }
+  return 1 + worst * (2 * terms.length + 1) + total;
+}
+
+function rankedSearch_(records, input) {
+  const ranked = [];
+  for (const record of records) {
+    if ((input.seat && record.seatKey !== input.seat) ||
+        (input.admissionStandard && record.admissionStandard !== input.admissionStandard) ||
+        (input.medium && fold_(record.medium) !== input.medium)) continue;
+    const score = nameRank_(record.name, input.name);
+    if (score !== null) ranked.push({ record, score });
+  }
+  // Stable sort keeps sheet order for equally relevant matches.
+  ranked.sort((a, b) => a.score - b.score);
+  return {
+    matches: ranked.slice(0, resultLimit_).map(({ record }) => ({ ...summary_(record), studentRef: record.studentRef })),
+    truncated: ranked.length > resultLimit_,
+  };
 }
 
 function runOperation_(operation, input, sheet, config) {
   const { records, diagnostics } = sheet;
   if (operation === 'health') return { ...diagnostics, released: config.released };
   if (operation === 'search') return search_(records, input);
+  if (operation === 'searchRanked') return rankedSearch_(records, input);
 
   const record = records.find(row => row.studentRef === input.studentRef);
   if (!record) throw new Error('TICKET_UNAVAILABLE');

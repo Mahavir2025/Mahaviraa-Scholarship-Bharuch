@@ -13,11 +13,11 @@ export const phaseEnv = {
   MAHAVIRAA_VERIFICATION_SESSION_SECRET: 'b2'.repeat(32),
 };
 
-export function verificationFixture({ settings = {}, released = false, transport, guards = createPublicGuards() } = {}) {
+export function verificationFixture({ settings = {}, released = false, rows, transport, guards = createPublicGuards() } = {}) {
   let clock = new Date('2026-12-12T04:00:00Z').valueOf();
   const now = () => clock;
   const env = { ...phaseEnv, ...settings };
-  const upstream = scriptFixture({ properties: { MAHAVIRAA_RELEASE_ENABLED: String(released), MAHAVIRAA_DATASET: env.MAHAVIRAA_LIVE_DATASET } });
+  const upstream = scriptFixture({ rows, properties: { MAHAVIRAA_RELEASE_ENABLED: String(released), MAHAVIRAA_DATASET: env.MAHAVIRAA_LIVE_DATASET } });
   const portal = createPublicHallTicketPortal({ env, transport: transport ?? upstream.transport, guards, now });
   const endpoint = origin + '/api/hall-ticket';
 

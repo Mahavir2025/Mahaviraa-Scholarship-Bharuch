@@ -15,6 +15,19 @@ export const liveEnv = {
   MAHAVIRAA_APPS_SCRIPT_URL: 'https://script.google.com/macros/s/fixture-only/exec',
 };
 
+export function rankedRows() {
+  const prefixCases = ['Suraj Patelia', 'Rajan Patelia', 'Raj Patel', 'Patel Raj', 'Raj', 'Patel', 'Asha Raj Patel'];
+  const names = [...prefixCases, ...Array.from({ length: 11 }, (_, index) => `Raj Patel Fictional ${index + 1}`)];
+  return [matrix[0], ...names.map((name, index) => {
+    const row = [...matrix[1]];
+    row[1] = name;
+    row[2] = index === 3 ? 'IX' : 'VIII';
+    row[3] = index === 3 ? 'GUJ' : 'ENG';
+    row[8] = String(400 + index).padStart(6, '0');
+    return row;
+  })];
+}
+
 export function scriptFixture({ properties, rows = matrix.map(row => [...row]), redirect, sheetFailure = false, locked = false, now } = {}) {
   const clock = Date.now();
   const calls = [];

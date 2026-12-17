@@ -1,11 +1,11 @@
-import type { Criteria, SearchFields, Student } from '../hall-ticket.mjs';
+import type { Criteria, SearchFields, SearchFilters, Student } from '../hall-ticket.mjs';
 
 export type LiveDataset = 'synthetic' | 'mahaviraa';
 type StudentRecord = Student & { studentRef: string };
 type Document = { status: 'not-released' | 'pdf-unavailable' } | { status: 'available'; downloadUrl: string };
 
 type Access<Session> = { session: Session } & (
-  | { operation: 'search'; input: SearchFields }
+  | { operation: 'search'; input: SearchFields & SearchFilters }
   | { operation: 'student' | 'ticket'; input: { studentRef: string } }
 );
 type Decision = boolean | Promise<boolean>;
@@ -22,7 +22,7 @@ export class LiveHallTicketError extends Error {
   constructor(code: string);
 }
 
-export function signedRequest(secret: string, dataset: LiveDataset, operation: 'health' | 'search' | 'student' | 'ticket',
+export function signedRequest(secret: string, dataset: LiveDataset, operation: 'health' | 'search' | 'searchRanked' | 'student' | 'ticket',
   input: object, options?: { timestamp?: number; nonce?: string }): { payload: string; signature: string };
 
 export function createLiveHallTicketService<Context = unknown, Session extends object = Record<string, unknown>>(options?: {

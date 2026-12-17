@@ -63,7 +63,7 @@ test('supports seat-only and combined search through selection and preview', asy
   assert.equal((await search({ name: 'Aarav Desai' })).data.matches.length, 3);
 });
 
-test('blank searches are rejected and broad searches disclose no part of the dataset', async () => {
+test('blank searches are rejected and broad demo searches stop at ten matches', async () => {
   const submit = portal();
   const { data: { proof } } = await submit({ operation: 'verify' });
   const query = { operation: 'search', proof };
@@ -72,7 +72,9 @@ test('blank searches are rejected and broad searches disclose no part of the dat
     assert.equal((await submit({ ...query, ...fields })).status, 400);
   }
   assert.deepEqual((await submit({ ...query, seat: 'dup001' })).data, { matches: [], truncated: false });
-  assert.deepEqual((await submit({ ...query, name: 'Shah' })).data, { matches: [], truncated: true });
+  const broad = (await submit({ ...query, name: 'Shah' })).data;
+  assert.equal(broad.matches.length, 10);
+  assert.equal(broad.truncated, true);
   assert.deepEqual((await submit({ ...query, name: 'No such student' })).data, { matches: [], truncated: false });
 });
 

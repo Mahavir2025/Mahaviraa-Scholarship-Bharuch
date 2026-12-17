@@ -1,7 +1,7 @@
 const requestWindowMs_ = 90000;
 const futureSkewMs_ = 10000;
 const replayKey_ = 'MAHAVIRAA_REQUEST_NONCES';
-const operations_ = ['health', 'search', 'student', 'ticket'];
+const operations_ = ['health', 'search', 'searchRanked', 'student', 'ticket'];
 
 function doPost(event) {
   let dataset;

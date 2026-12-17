@@ -1,9 +1,9 @@
-const requiredFields_ = ['StudentName', 'Standard', 'Medium', 'SeatNo'];
-const optionalFields_ = ['Stream', 'Board', 'Center', 'ExamCenter', 'ExamClass', 'PdfUrl', 'DocumentStatus'];
-const filterKeys_ = ['admissionStandard', 'medium', 'stream', 'board', 'centre'];
+const requiredFields_ = ['StudentName', 'Standard', 'Medium', 'SeatNo', 'ExamClass', 'ExamCenter', 'PdfUrl'];
+const optionalFields_ = ['DocumentStatus'];
+const officialColumns_ = { StudentName: 1, SeatNo: 8, ExamClass: 9, ExamCenter: 10, PdfUrl: 12 };
+const officialHeaders_ = { StudentName: 'StudentName', SeatNo: 'SeatNo', PdfUrl: 'Merged Doc URL - Hall Ticket' };
 const admissionGrades_ = ['9', '10', '11'];
 const currentGrades_ = ['8', '9', '10'];
-const streams_ = ['Science', 'Commerce'];
 const resultLimit_ = 8;
 
 function normalize_(value) {
@@ -53,13 +53,12 @@ function sheetConfig_(properties) {
     spreadsheetId, tab, headers, standardKind,
     standards: readMap_(values.standard, standardKind === 'current' ? currentGrades_ : admissionGrades_),
     mediums: readMap_(values.medium),
-    streams: readMap_(values.stream, streams_),
     generation: values.generation === undefined ? new Map() : readMap_(values.generation, ['generated', 'pending']),
     released: properties.MAHAVIRAA_RELEASE_ENABLED === 'true',
   };
 }
 
-function columnIndexes_(headerRow, mappings) {
+function columnIndexes_(headerRow, mappings, dataset) {
   if (!Array.isArray(headerRow)) throw new Error('INVALID_HEADERS');
   const headers = headerRow.map(fold_);
   const indexes = new Map();
@@ -71,11 +70,15 @@ function columnIndexes_(headerRow, mappings) {
     }
     indexes.set(field, index);
   }
+  if (dataset === 'mahaviraa' && Object.entries(officialColumns_).some(([field, index]) =>
+    indexes.get(field) !== index || (officialHeaders_[field] && headers[index] !== fold_(officialHeaders_[field])))) {
+    throw new Error('INVALID_HEADERS');
+  }
   return indexes;
 }
 
 function readStudents_(matrix, config, secret, dataset) {
-  const indexes = columnIndexes_(matrix[0], config.headers);
+  const indexes = columnIndexes_(matrix[0], config.headers, dataset);
   const rows = matrix.slice(1).filter(row => row.some(cell => normalize_(cell)));
   const seats = new Map();
   const records = [];
@@ -84,25 +87,22 @@ function readStudents_(matrix, config, secret, dataset) {
   for (const row of rows) {
     const read = field => normalize_(row[indexes.get(field)]);
     const seat = read('SeatNo');
-    const seatKey = fold_(seat);
+    const seatKey = seat.toLowerCase();
     if (seatKey) seats.set(seatKey, (seats.get(seatKey) ?? 0) + 1);
 
     const name = read('StudentName');
     const standard = config.standards.get(fold_(read('Standard')));
     const medium = config.mediums.get(fold_(read('Medium')));
     const admission = config.standardKind === 'current' ? admissionGrades_[currentGrades_.indexOf(standard)] : standard;
-    const streamValue = fold_(read('Stream'));
-    const stream = admission === '11' ? config.streams.get(streamValue) : null;
-    if (!name || name.length > 160 || !seat || seat.length > 64 || !standard || !medium ||
-        (admission === '11' ? !stream : streamValue !== '')) {
+    if (!name || name.length > 160 || !validSeat_(seat) || !standard || !medium) {
       invalidRows++;
       continue;
     }
 
     records.push({
-      studentRef: mac_(`mahaviraa-student-v1\n${dataset}\n${seatKey}`, secret),
+      studentRef: mac_(`mahaviraa-student-v2\n${dataset}\n${seatKey}\n${fold_(name)}`, secret),
       name, seat, seatKey, admissionStandard: admission, currentStandard: currentGrades_[admissionGrades_.indexOf(admission)],
-      medium, stream, board: read('Board'), centre: read('Center'), examCentre: read('ExamCenter'), examClass: read('ExamClass'),
+      medium, venue: read('ExamCenter'), classroom: read('ExamClass'),
       generation: config.generation.get(fold_(read('DocumentStatus'))) ?? 'unknown', file: driveFile_(read('PdfUrl')),
     });
   }
@@ -142,82 +142,61 @@ function driveFile_(value) {
   return resourceKey === undefined ? { id } : { id, resourceKey };
 }
 
-function inputText_(value, maximum = 120) {
-  if (typeof value !== 'string' || value.length > maximum) throw new Error('INVALID_INPUT');
-  return normalize_(value);
-}
-
-function readFilters_(source) {
-  if (!object_(source) || Object.keys(source).some(key => !filterKeys_.includes(key))) throw new Error('INVALID_INPUT');
-  const filters = Object.fromEntries(filterKeys_.map(key => [key, inputText_(source[key] === undefined ? '' : source[key])]));
-  if ((filters.admissionStandard && !admissionGrades_.includes(filters.admissionStandard)) ||
-      (filters.stream && (filters.admissionStandard !== '11' || !streams_.includes(filters.stream)))) throw new Error('INVALID_INPUT');
-  return filters;
+function validSeat_(value) {
+  return value.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(value);
 }
 
 function readInput_(operation, input) {
   if (operation === 'health') return {};
-  if (operation === 'options') return readFilters_(input);
   if (operation === 'search') {
-    const name = fold_(inputText_(input.name, 100));
-    if (name.length < 3 || !/\p{L}/u.test(name)) throw new Error('INVALID_INPUT');
-    return { name, filters: readFilters_(input.filters) };
+    const { name = '', seat = '' } = input;
+    if (Object.keys(input).some(key => key !== 'name' && key !== 'seat') ||
+        typeof name !== 'string' || name.length > 100 || typeof seat !== 'string' || seat.length > 64) {
+      throw new Error('INVALID_INPUT');
+    }
+    // Keep validation aligned with lib/hall-ticket.mjs in the Next.js application.
+    const nameKey = fold_(name);
+    const seatText = seat.trim();
+    if ((!nameKey && !seatText) ||
+        (nameKey && (nameKey.length > 100 || (nameKey.match(/\p{L}/gu)?.length ?? 0) < 3 || !/^[\p{L}\p{M}\p{N} .'’\-]+$/u.test(nameKey))) ||
+        (seatText && !validSeat_(seatText))) throw new Error('INVALID_INPUT');
+    return { name: nameKey, seat: seatText.toLowerCase() };
   }
   if (typeof input.studentRef !== 'string' || !/^[a-f0-9]{64}$/.test(input.studentRef) ||
       (operation === 'ticket' && typeof input.includeDocument !== 'boolean')) throw new Error('INVALID_INPUT');
   return { studentRef: input.studentRef, includeDocument: input.includeDocument === true };
 }
 
-function options_(records, filters) {
-  const unique = (rows, key) => [...new Map(rows.filter(row => row[key]).map(row => [fold_(row[key]), row[key]])).values()].sort();
-  const afterStandard = filters.admissionStandard ? records.filter(row => row.admissionStandard === filters.admissionStandard) : [];
-  const afterMedium = afterStandard.filter(row => !filters.medium || fold_(row.medium) === fold_(filters.medium));
-  const afterStream = afterMedium.filter(row => !filters.stream || row.stream === filters.stream);
-  const afterBoard = afterStream.filter(row => !filters.board || fold_(row.board) === fold_(filters.board));
-  return {
-    standards: admissionGrades_.filter(standard => records.some(row => row.admissionStandard === standard)),
-    mediums: unique(afterStandard, 'medium'),
-    streams: unique(afterMedium, 'stream'), boards: unique(afterStream, 'board'), centres: unique(afterBoard, 'centre'),
-  };
-}
-
 function summary_(record) {
-  const { name, currentStandard, admissionStandard, medium, stream } = record;
-  return { name, currentStandard, admissionStandard, medium, stream };
+  const { name, seat, currentStandard, admissionStandard, medium } = record;
+  return { name, seat, currentStandard, admissionStandard, medium };
 }
 
 function search_(records, input) {
-  const matching = records.filter(record => fold_(record.name).includes(input.name) &&
-    filterKeys_.every(key => !input.filters[key] || fold_(record[key]) === fold_(input.filters[key])));
-  if (matching.length > resultLimit_) return { matches: [], truncated: true };
-  const groups = new Map();
-  for (const record of matching) {
-    const key = JSON.stringify([fold_(record.name), record.admissionStandard, fold_(record.medium), record.stream]);
-    const group = groups.get(key) ?? [];
-    group.push(record);
-    groups.set(key, group);
+  const matches = [];
+  for (const record of records) {
+    if ((input.name && !fold_(record.name).includes(input.name)) ||
+        (input.seat && record.seatKey !== input.seat)) continue;
+    if (matches.length === resultLimit_) return { matches: [], truncated: true };
+    matches.push({ ...summary_(record), studentRef: record.studentRef });
   }
-  const matches = [...groups.values()].map(([record, ...others]) => others.length
-    ? { ...summary_(record), kind: 'ambiguous', count: others.length + 1 }
-    : { ...summary_(record), kind: 'selectable', studentRef: record.studentRef });
   return { matches, truncated: false };
 }
 
 function runOperation_(operation, input, sheet, config) {
   const { records, diagnostics } = sheet;
   if (operation === 'health') return { ...diagnostics, released: config.released };
-  if (operation === 'options') return options_(records, input);
   if (operation === 'search') return search_(records, input);
 
   const record = records.find(row => row.studentRef === input.studentRef);
   if (!record) throw new Error('TICKET_UNAVAILABLE');
   const student = { ...summary_(record), studentRef: record.studentRef };
   if (operation === 'student') return student;
-  const { seat, examCentre, examClass, generation, file } = record;
+  const { venue, classroom, generation, file } = record;
   const allowed = config.released && input.includeDocument;
   const status = allowed ? (file ? 'available' : 'pdf-unavailable') : 'not-released';
   return {
-    student, seat, examCentre, examClass, generation,
+    student, venue, classroom, generation,
     document: allowed && file ? { status, file } : { status },
   };
 }

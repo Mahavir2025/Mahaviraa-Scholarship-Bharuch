@@ -1,3 +1,5 @@
+export const examIso: '2026-12-20';
+
 export type ExamPhase = 'PRE_EXAM' | 'EXAM_DAY' | 'EXAM_DATE_PASSED' | 'EXAM_COMPLETED';
 export type ReleaseGate = 'open' | 'pending' | 'invalid' | 'closed';
 export type ServiceActions = { primary: 'hall-ticket' | 'answer-keys' | 'preparation-kit' | null; showHallTicket: boolean };

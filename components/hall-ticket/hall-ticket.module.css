@@ -100,6 +100,26 @@
   list-style: none;
 }
 
+.publicProgress {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.captchaControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.captchaControls img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid #d5dceb;
+  border-radius: 5px;
+}
+
 .progress li {
   display: flex;
   min-height: 46px;
@@ -184,8 +204,7 @@
   line-height: 1.35;
 }
 
-.field input,
-.field select {
+.field input {
   display: block;
   width: 100%;
   min-height: 46px;
@@ -214,34 +233,6 @@
 .fieldError {
   color: #982b27;
   font-weight: 610;
-}
-
-.filters {
-  min-width: 0;
-  margin: 0;
-  border: 0;
-  padding: 0;
-}
-
-.filters legend {
-  margin-bottom: 7px;
-  padding: 0;
-  color: var(--ticket-slate);
-  font-size: .84rem;
-  font-weight: 680;
-}
-
-.filters legend span {
-  margin-inline-start: 5px;
-  color: var(--ticket-slate);
-  font-size: .76rem;
-  font-weight: 450;
-}
-
-.filterGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
-  gap: 12px;
 }
 
 .actions {
@@ -308,7 +299,7 @@
   background: #f0f3fc;
 }
 
-.workspace :is(a, button, input, select):focus-visible {
+.workspace :is(a, button, input):focus-visible {
   outline: 2px solid #2454d1;
   outline-offset: 3px;
 }
@@ -346,15 +337,6 @@
 .verification p {
   margin: 4px 0 0;
   color: var(--ticket-slate);
-}
-
-.challenge {
-  min-height: 140px;
-  margin-top: 12px;
-}
-
-.challenge p {
-  margin-bottom: 8px;
 }
 
 .feedback {
@@ -404,13 +386,16 @@
 }
 
 .match strong,
-.match small,
-.ambiguous > span {
+.match small {
   display: block;
 }
 
-.match small,
-.ambiguous > span {
+.match strong,
+.match small {
+  overflow-wrap: anywhere;
+}
+
+.match small {
   margin-top: 2px;
   color: var(--ticket-slate);
   font-size: .84rem;
@@ -423,19 +408,6 @@
   font-size: .85rem;
   font-weight: 700;
   white-space: nowrap;
-}
-
-.ambiguous {
-  border: 1px solid #e3d4b5;
-  border-radius: 5px;
-  padding: 9px 12px;
-  background: #fbf8f0;
-}
-
-.ambiguous p {
-  margin: 5px 0 0;
-  color: #735722;
-  font-size: .84rem;
 }
 
 .preview {
@@ -497,13 +469,6 @@
   font-weight: 700;
   overflow-wrap: anywhere;
   line-height: 1.34;
-}
-
-.ticketDetails dd small {
-  display: block;
-  color: var(--ticket-slate);
-  font-size: .8rem;
-  font-weight: 500;
 }
 
 .ticketName dd,
@@ -613,13 +578,7 @@
     font-size: .66rem;
   }
 
-  .filterGrid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-  }
-
-  .field input,
-  .field select {
+  .field input {
     min-height: 48px;
   }
 
@@ -661,8 +620,7 @@
     padding-inline: 11px;
   }
 
-  .match,
-  .ambiguous {
+  .match {
     padding-inline: 9px;
   }
 }

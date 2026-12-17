@@ -1,22 +1,18 @@
 {
   "headerMap": {
-    "StudentName": "Registered Name",
+    "StudentName": "StudentName",
     "Standard": "Current Class",
-    "Medium": "Language",
-    "Stream": "Track",
-    "Board": "School Board",
-    "Center": "Registration Centre",
-    "SeatNo": "Seat Text",
-    "ExamCenter": "Exam Venue",
-    "ExamClass": "Exam Room",
-    "PdfUrl": "Hall Ticket Link",
+    "Medium": "Medium",
+    "SeatNo": "SeatNo",
+    "ExamClass": "Classroom",
+    "ExamCenter": "Examination Venue",
+    "PdfUrl": "Merged Doc URL - Hall Ticket",
     "DocumentStatus": "Generator Status"
   },
   "standardKind": "current",
   "valueMap": {
     "standard": { "VIII": "8", "IX": "9", "X": "10" },
     "medium": { "ENG": "English", "GUJ": "Gujarati" },
-    "stream": { "SCI": "Science", "COM": "Commerce" },
     "generation": { "Generated": "generated", "Pending": "pending" }
   }
 }

@@ -15,7 +15,7 @@ export const liveEnv = {
   MAHAVIRAA_APPS_SCRIPT_URL: 'https://script.google.com/macros/s/fixture-only/exec',
 };
 
-export function scriptFixture({ properties, rows = matrix, redirect, sheetFailure = false, locked = false } = {}) {
+export function scriptFixture({ properties, rows = matrix.map(row => [...row]), redirect, sheetFailure = false, locked = false, now } = {}) {
   const clock = Date.now();
   const calls = [];
   const reads = [];
@@ -27,7 +27,7 @@ export function scriptFixture({ properties, rows = matrix, redirect, sheetFailur
   };
 
   const sandbox = createContext({
-    Date: class extends Date { static now() { return clock; } },
+    Date: class extends Date { static now() { return now ? now() : clock; } },
     PropertiesService: { getScriptProperties: () => ({
       getProperties: () => ({ ...store }), getProperty: key => store[key], setProperty: (key, value) => { store[key] = value; },
     }) },
@@ -38,7 +38,7 @@ export function scriptFixture({ properties, rows = matrix, redirect, sheetFailur
     Sheets: { Spreadsheets: { Values: { get(id, range, options) {
       reads.push({ id, range });
       assert.equal(id, 'offline-fixture-sheet');
-      assert.equal(range, "'Fixture''s Tab'");
+      assert.equal(range, "'Fixture''s Tab'!A:M");
       assert.equal(options.valueRenderOption, 'FORMATTED_VALUE');
       assert.equal(options.majorDimension, 'ROWS');
       if (sheetFailure) throw new Error('Internal spreadsheet details must never travel');

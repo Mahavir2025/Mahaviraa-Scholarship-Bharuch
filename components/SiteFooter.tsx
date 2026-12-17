@@ -7,10 +7,10 @@ import styles from './site-footer.module.css';
 export default function SiteFooter({ actions, preparationKit }: { actions: ServiceActions; preparationKit: PreparationKit | null }) {
   return (
     <footer className={`container ${styles.footer}`} aria-labelledby="contact-title">
-      {preparationKit && (
+      {(preparationKit || actions.showHallTicket) && (
         <section className={styles.campaign} aria-labelledby="footer-preparation-title">
-          <h2 id="footer-preparation-title">Ready for your next chapter?</h2>
-          <p>Start preparing with study material from Mahavir Classes.</p>
+          <h2 id="footer-preparation-title">{actions.showHallTicket ? 'Get ready for exam day' : 'Ready for your next chapter?'}</h2>
+          {preparationKit && <p>Start preparing with study material from Mahavir Classes.</p>}
           <CampaignActions actions={actions} preparationKit={preparationKit} className={styles.campaignActions} />
         </section>
       )}
@@ -34,7 +34,7 @@ export default function SiteFooter({ actions, preparationKit }: { actions: Servi
       <div className={styles.bottom}>
         <p>© 2026 Mahavir Classes <span>Mahaviraa Scholarship Exam 2027–28</span></p>
         <nav aria-label="Exam services">
-          <a href="#hall-ticket">Hall Ticket</a>
+          <a href="#hall-ticket">{actions.showHallTicket ? 'Download Hall Ticket' : 'Hall Ticket'}</a>
           <a href="#answer-keys">Answer Keys</a>
         </nav>
       </div>

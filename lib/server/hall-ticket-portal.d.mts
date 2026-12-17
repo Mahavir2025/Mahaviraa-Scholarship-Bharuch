@@ -1,5 +1,3 @@
-import type { LiveCriteria, LiveFilters } from './hall-ticket-live.mjs';
-
 export type VerificationSession = Readonly<{ id: string; issuedAt: number; expiresAt: number }>;
 type Selection = Readonly<{ ref: string; studentRef: string }>;
 type SessionState = Readonly<{
@@ -19,27 +17,12 @@ export interface HallTicketStateStore {
   claim(key: string, ttlSeconds: number): Promise<boolean>;
 }
 
-type Viewer = { request: Request; session: VerificationSession };
-type RecordAccess = Viewer & { studentRef: string };
-type Decision = boolean | Promise<boolean>;
-export interface HallTicketAccessPolicy {
-  allowSearch(viewer: Viewer & ({ operation: 'options'; input: LiveFilters } | { operation: 'search'; input: LiveCriteria })): Decision;
-  allowRecord(viewer: RecordAccess): Decision;
-  allowDownload(viewer: RecordAccess): Decision;
-}
-
-export type HallTicketDeploymentBindings = {
-  store?: HallTicketStateStore;
-  access?: HallTicketAccessPolicy;
-  trustedSource?: (request: Request) => string | null | Promise<string | null>;
-};
-
-export function createLiveHallTicketPortal(options?: HallTicketDeploymentBindings & {
+export function createLocalHallTicketPortal(options?: {
   env?: Record<string, string | undefined>;
+  store?: HallTicketStateStore;
   transport?: typeof fetch;
-  siteverifyOptions?: { transport?: typeof fetch; timeoutMs?: number };
   now?: () => number;
-}): { siteKey: string; handle(request: Request, pdfRef?: string): Promise<Response> } | null;
+}): { handle(request: Request, pdfRef?: string): Promise<Response> } | null;
 
 export function approvedDriveDestination(value: unknown): string | null;
 export function unavailableHallTicket(): Response;

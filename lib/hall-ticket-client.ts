@@ -1,7 +1,8 @@
 import type { Criteria, SearchResult, Ticket } from './hall-ticket.mjs';
 
-type Operation = { operation: 'verify'; token?: string }
-  | ({ operation: 'search'; proof?: string } & Criteria)
+type CaptchaProof = { token: string; answer: string };
+type Operation = { operation: 'verify' }
+  | ({ operation: 'search'; proof?: string; captcha?: CaptchaProof } & Criteria)
   | { operation: 'ticket'; proof?: string; ref: string }
   | { operation: 'reset' };
 
@@ -25,9 +26,9 @@ async function request<T>(body: Operation | Record<string, never>, signal: Abort
 }
 
 export const hallTicketClient = {
-  verify: (token: string | undefined, signal: AbortSignal) => request<{ proof?: string; verified?: true }>({ operation: 'verify', token }, signal),
-  search: (criteria: Criteria, proof: string | undefined, signal: AbortSignal) =>
-    request<SearchResult>({ operation: 'search', ...criteria, proof }, signal),
+  verify: (signal: AbortSignal) => request<{ proof?: string; verified?: true }>({ operation: 'verify' }, signal),
+  search: (criteria: Criteria, proof: string | undefined, signal: AbortSignal, captcha?: CaptchaProof) =>
+    request<SearchResult>({ operation: 'search', ...criteria, proof, captcha }, signal),
   ticket: (ref: string, proof: string | undefined, signal: AbortSignal) =>
     request<{ ticket: Ticket }>({ operation: 'ticket', ref, proof }, signal),
   reset: (signal: AbortSignal) => request<{ reset: true }>({ operation: 'reset' }, signal),

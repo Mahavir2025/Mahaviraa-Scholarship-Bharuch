@@ -1,207 +1,208 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { approvedDriveDestination, createLiveHallTicketPortal } from '../lib/server/hall-ticket-portal.mjs';
-import { issueSession, readSession, sessionCookieName, sessionLifetime, verificationConfig } from '../lib/server/hall-ticket-verification.mjs';
-import { createDemoHallTicketHandler } from '../lib/hall-ticket-demo-api.mjs';
-import { emptyFilters } from '../lib/hall-ticket.mjs';
+import { approvedDriveDestination } from '../lib/server/hall-ticket-portal.mjs';
+import { createPublicHallTicketPortal } from '../lib/server/hall-ticket-public.mjs';
+import { publicHallTicketConfig } from '../lib/server/hall-ticket-public-security.mjs';
+import { issueSession, readSession, sessionCookieName, sessionLifetime } from '../lib/server/hall-ticket-verification.mjs';
+import { localAcceptanceConfig } from '../lib/server/hall-ticket-local-policy.mjs';
 import { phaseEnv, verificationFixture } from './fixtures/hall-ticket-verification.mjs';
 
-const query = { operation: 'search', name: 'Tara Fixture', filters: emptyFilters };
-const goodPdf = { MAHAVIRAA_LIVE_PDF_RELEASE: 'true' };
+const query = { seat: '000201' };
+const searchBody = (token, answer, fields = query) => ({ operation: 'search', ...fields, captcha: { token, answer } });
+const tampered = value => (value[0] === '0' ? '1' : '0') + value.slice(1);
 
-async function selectFirst(fixture, name = query.name) {
-  const cookie = await fixture.verify();
-  const { data } = await fixture.call({ ...query, name }, { cookie });
-  const { ref } = data.matches[0];
-  const result = await fixture.call({ operation: 'ticket', ref }, { cookie });
-  return { cookie, ref, result };
+async function selectFirst(fixture, criteria = query) {
+  const search = await fixture.search(criteria);
+  assert.equal(search.status, 200);
+  const { ref } = search.data.matches[0];
+  const result = await fixture.call({ operation: 'ticket', ref }, { cookie: search.cookie });
+  return { search, ref, result, cookie: result.cookie };
 }
 
-test('successful Siteverify issues an HttpOnly secure session without returning a proof or record data', async () => {
+test('issues a six-character challenge without a plaintext answer in the image response headers or a JSON payload', async () => {
   const fixture = verificationFixture();
-  const response = await fixture.call({ operation: 'verify', token: 'local-fixture-token' });
-  assert.equal(response.status, 200);
-  assert.deepEqual(response.data, { verified: true });
-  const setCookie = response.headers.get('set-cookie');
-  assert.match(setCookie, /^__Host-mahaviraa-hall-ticket=/);
-  for (const attribute of ['Max-Age=900', 'Secure', 'HttpOnly', 'SameSite=Strict', 'Path=/']) assert.ok(setCookie.includes(attribute));
-  assert.doesNotMatch(setCookie, /Domain=|fixture-token|Tara/);
-  const cookie = setCookie.split(';')[0];
-  const { session } = readSession(verificationConfig(phaseEnv), cookie, fixture.now());
-  assert.deepEqual(Object.keys(session).sort(), ['expiresAt', 'id', 'issuedAt', 'purpose', 'scope', 'version']);
-  assert.equal(session.expiresAt - session.issuedAt, sessionLifetime);
+  const first = await fixture.challenge();
+  const second = await fixture.challenge();
+  assert.equal(first.response.status, 200);
+  assert.equal(first.response.headers.get('content-type'), 'image/png');
+  assert.deepEqual([...new Uint8Array(await first.response.arrayBuffer())], [137, 80, 78, 71]);
+  assert.match(first.answer, /^[A-Z0-9]{6}$/);
+  assert.equal(first.token.split('.').length, 4);
+  assert.notEqual(first.token, second.token);
+  assert.equal(first.token.includes(first.answer), false);
+  assert.equal(first.response.headers.has('set-cookie'), false);
   assert.equal(fixture.upstream.calls.length, 0);
-  const replay = await fixture.call({ operation: 'verify', token: 'local-fixture-token' });
-  assert.equal(replay.status, 403);
-  assert.equal(replay.data.code, 'CAPTCHA_EXPIRED');
-  assert.equal(fixture.challenges.length, 1);
 });
 
-test('concurrent verification attempts redeem the same challenge at most once', async () => {
+test('verifies the CAPTCHA case-insensitively and opens a Secure HttpOnly result grant', async () => {
   const fixture = verificationFixture();
-  const payload = { operation: 'verify', token: 'simultaneous-fixture-challenge' };
-  const responses = await Promise.all([fixture.call(payload), fixture.call(payload)]);
-  assert.deepEqual(responses.map(response => response.status).sort(), [200, 403]);
-  assert.equal(responses.filter(response => response.headers.has('set-cookie')).length, 1);
-  assert.equal(fixture.challenges.length, 1);
+  const { token, answer } = await fixture.challenge();
+  const result = await fixture.call(searchBody(token, ' ' + answer.toLowerCase() + ' '));
+  assert.equal(result.status, 200);
+  assert.equal(result.data.matches[0].seat, '000201');
+  const cookie = result.headers.get('set-cookie');
+  assert.match(cookie, /^__Host-mahaviraa-hall-ticket-public=/);
+  for (const flag of ['Max-Age=300', 'Secure', 'HttpOnly', 'SameSite=Strict', 'Path=/']) assert.ok(cookie.includes(flag));
+  assert.doesNotMatch(cookie, /Domain=|Tara|000201/);
+  assert.equal(fixture.upstream.calls.length, 1);
 });
 
-test('incorrect, expired, malformed, mismatched and unavailable Siteverify results never issue cookies', async () => {
-  const cases = [
-    [{ success: false, 'error-codes': ['invalid-input-response'] }, 'CAPTCHA_FAILED'],
-    [{ success: false, 'error-codes': ['timeout-or-duplicate'] }, 'CAPTCHA_EXPIRED'],
-    [{ success: false, 'error-codes': ['internal-error'] }, 'UNAVAILABLE'],
-    [{ success: 'true' }, 'UNAVAILABLE'],
-    [{ success: true, challenge_ts: 'not-a-date' }, 'UNAVAILABLE'],
-    [{ success: true, hostname: 'another.example.invalid' }, 'CAPTCHA_FAILED'],
-    [{ success: true, action: 'another-action' }, 'CAPTCHA_FAILED'],
-    [{ success: true, challenge_ts: '2026-12-12T03:55:00Z' }, 'CAPTCHA_EXPIRED'],
-  ];
-  for (const [value, code] of cases) {
-    const fixture = verificationFixture({ siteverify: valid => Response.json({ ...valid, ...value }) });
-    const result = await fixture.call({ operation: 'verify', token: 'synthetic-token' });
-    assert.deepEqual(result.data, { code });
-    assert.equal(result.headers.get('set-cookie'), null);
-    assert.equal(fixture.upstream.calls.length, 0);
+test('rejects incorrect, expired, tampered and fabricated CAPTCHA challenges before Apps Script', async () => {
+  const fixture = verificationFixture();
+  const { token, answer } = await fixture.challenge();
+  for (const bad of [undefined, 'text', tampered(token), token.slice(0, -1), token + '.x']) {
+    assert.equal((await fixture.call(searchBody(bad, answer))).data.code, 'CAPTCHA_FAILED');
   }
+  assert.equal((await fixture.call(searchBody(token, answer === 'ZZZZZZ' ? 'AAAAAA' : 'ZZZZZZ'))).data.code, 'CAPTCHA_FAILED');
+  assert.equal((await fixture.call(searchBody(token, answer))).data.code, 'CAPTCHA_EXPIRED');
+  const expiring = await fixture.challenge();
+  fixture.advance(120_000);
+  assert.equal((await fixture.call(searchBody(expiring.token, expiring.answer))).data.code, 'CAPTCHA_EXPIRED');
+  assert.equal(fixture.upstream.calls.length, 0);
 });
 
-test('timeouts, network errors and non-JSON Siteverify replies fail closed', async () => {
-  const cases = [
-    () => { throw new Error('Private upstream detail'); },
-    () => new Response('<html/>'),
-    (_valid, signal) => new Promise((resolve, reject) => {
-      const fallback = setTimeout(() => resolve(Response.error()), 1000);
-      signal.addEventListener('abort', () => { clearTimeout(fallback); reject(signal.reason); }, { once: true });
-    }),
-  ];
-  for (const siteverify of cases) {
-    const fixture = verificationFixture({ siteverify, siteverifyTimeout: 10 });
-    const failure = await fixture.call({ operation: 'verify', token: 'offline-fixture-challenge' });
-    assert.equal(failure.status, 503);
-    assert.deepEqual(failure.data, { code: 'UNAVAILABLE' });
-    assert.equal(failure.headers.get('set-cookie'), null);
-  }
+test('single-instance replay protection redeems concurrent copies once', async () => {
+  const fixture = verificationFixture();
+  const { token, answer } = await fixture.challenge();
+  const responses = await Promise.all([fixture.call(searchBody(token, answer)), fixture.call(searchBody(token, answer))]);
+  assert.deepEqual(responses.map(result => result.status).sort(), [200, 403]);
+  assert.equal(responses.find(result => result.status === 403).data.code, 'CAPTCHA_EXPIRED');
+  assert.equal(fixture.upstream.calls.length, 1);
 });
 
-test('production and incomplete configurations cannot fall back to mock, Cloudflare test keys or Genius credentials', async () => {
+test('production requires an explicit publication decision, release opt-in, valid independent secret and HTTPS origin', () => {
   for (const settings of [
-    { MAHAVIRAA_TURNSTILE_SECRET_KEY: '' }, { MAHAVIRAA_TURNSTILE_SITE_KEY: '' },
-    { MAHAVIRAA_HALL_TICKET_ORIGIN: 'http://mahaviraa.example.invalid' },
-    { MAHAVIRAA_HALL_TICKET_ORIGIN: 'https://mahaviraa.example.invalid/subpath' },
-    { MAHAVIRAA_VERIFICATION_SESSION_SECRET: phaseEnv.MAHAVIRAA_APPS_SCRIPT_SIGNING_SECRET },
-    { MAHAVIRAA_TURNSTILE_SITE_KEY: '1x00000000000000000000AA' },
-    { MAHAVIRAA_TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA' },
-    { NODE_ENV: 'production' }, { MAHAVIRAA_LIVE_DATASET: 'genius360' },
-    { MAHAVIRAA_TURNSTILE_SECRET_KEY: undefined, HALL_TICKET_TURNSTILE_SECRET: 'other-exam-fixture-key' },
-  ]) assert.equal(verificationFixture({ settings }).portal, null);
-  assert.equal(createLiveHallTicketPortal({ env: phaseEnv }), null);
-  for (const env of [phaseEnv, { ...phaseEnv, NODE_ENV: 'production', MAHAVIRAA_HALL_TICKET_MODE: 'mock' }]) {
-    const handle = createDemoHallTicketHandler({ env });
-    const response = await handle(new Request('http://localhost/api/hall-ticket', { method: 'POST', body: '{"operation":"verify"}' }));
-    assert.equal(response.status, 503);
+    { MAHAVIRAA_HALL_TICKET_PUBLICATION: '' }, { MAHAVIRAA_LIVE_PDF_RELEASE: 'false' },
+    { MAHAVIRAA_VERIFICATION_SESSION_SECRET: '' }, { MAHAVIRAA_VERIFICATION_SESSION_SECRET: phaseEnv.MAHAVIRAA_APPS_SCRIPT_SIGNING_SECRET },
+    { MAHAVIRAA_HALL_TICKET_ORIGIN: 'https://mahaviraa.example.invalid/path' },
+    { MAHAVIRAA_HALL_TICKET_ORIGIN: 'http://127.0.0.1:1234' },
+    { MAHAVIRAA_APPS_SCRIPT_URL: 'https://invalid.example/script' },
+    { MAHAVIRAA_LIVE_DATASET: 'synthetic' }, { MAHAVIRAA_DEMO: 'true' }, { MAHAVIRAA_HALL_TICKET_MODE: 'off' },
+  ]) {
+    assert.throws(() => {
+      const portal = createPublicHallTicketPortal({ env: { ...phaseEnv, NODE_ENV: 'production', MAHAVIRAA_LIVE_DATASET: 'mahaviraa', ...settings } });
+      if (!portal) throw new Error('disabled');
+    }, /disabled|UNAVAILABLE/);
   }
+  const production = { ...phaseEnv, NODE_ENV: 'production', MAHAVIRAA_LIVE_DATASET: 'mahaviraa' };
+  const portal = createPublicHallTicketPortal({ env: production });
+  assert.equal(portal.servesHost('mahaviraa.example.invalid'), true);
+  assert.equal(portal.servesHost('preview.example.invalid'), false);
+  assert.equal(localAcceptanceConfig(production), null);
 });
 
-test('live sessions expire, reject tampering and never cross environments or origins', async () => {
+test('rejects cross-origin challenges, mutations, malformed bodies and unauthenticated selection', async () => {
   const fixture = verificationFixture();
-  const cookie = await fixture.verify();
-  for (const invalid of [cookie.slice(0, -2) + 'zz', cookie + '; ' + cookie, `${sessionCookieName}=mock-proof`, undefined]) {
-    const response = await fixture.call({ ...query, proof: 'mock-proof' }, { cookie: invalid });
-    assert.equal(response.data.code, 'VERIFICATION_REQUIRED');
-  }
-  const config = verificationConfig(phaseEnv);
-  const { token } = issueSession(config, fixture.now());
-  const sessionCookie = `${sessionCookieName}=${token}`;
-  assert.equal(readSession({ ...config, scope: 'a-different-environment' }, sessionCookie, fixture.now()).code, 'VERIFICATION_REQUIRED');
-  assert.equal((await fixture.call(query, { cookie, requestOrigin: 'https://cross-site.example.invalid' })).data.code, 'ACCESS_DENIED');
-  fixture.advance(sessionLifetime);
-  assert.equal((await fixture.call(query, { cookie })).data.code, 'VERIFICATION_EXPIRED');
+  for (const options of [
+    { requestOrigin: 'https://other.example.invalid' },
+    { url: 'https://other.example.invalid/api/hall-ticket/challenge' },
+    { headers: { 'sec-fetch-site': 'cross-site' } },
+    { headers: { host: 'preview.example.invalid' } },
+  ]) assert.equal((await fixture.challenge(options)).response.status, 403);
+  assert.equal((await fixture.challenge({ url: 'http://localhost/api/hall-ticket/challenge', headers: { host: 'mahaviraa.example.invalid' } })).response.status, 200);
+  assert.equal((await fixture.call({ operation: 'verify' })).status, 400);
+  assert.equal((await fixture.call({ operation: 'ticket', ref: '0'.repeat(32) })).data.code, 'VERIFICATION_REQUIRED');
+  assert.equal((await fixture.call({ operation: 'search' }, { requestOrigin: 'https://other.example.invalid' })).status, 403);
+  assert.equal((await fixture.call({ operation: 'search', data: 'x'.repeat(9000) })).status, 400);
   assert.equal(fixture.upstream.calls.length, 0);
-  const refreshed = await fixture.verify('new-local-challenge');
-  assert.equal((await fixture.call(query, { cookie: refreshed })).data.matches.length, 2);
 });
 
-test('verification and search enforce shared limits and invalid tokens and storage failure stop before upstream', async () => {
-  const fixture = verificationFixture();
-  for (let number = 0; number < 8; number++) await fixture.verify(`synthetic-${number}`);
-  const blocked = await fixture.call({ operation: 'verify', token: 'another-challenge' });
+test('keeps bounded challenge and search rates per Vercel source and ignores caller-supplied forwarding overrides', async () => {
+  const fixture = verificationFixture({ settings: { VERCEL: '1' } });
+  const source = { 'x-vercel-forwarded-for': '192.0.2.1' };
+  const { token, answer } = await fixture.challenge({ headers: source });
+  for (let index = 0; index < 24; index++) {
+    const response = await fixture.call(searchBody(token, answer), { headers: { ...source, 'x-forwarded-for': '192.0.2.' + (index + 2) } });
+    assert.notEqual(response.status, 429);
+  }
+  const blocked = await fixture.call(searchBody(token, answer), { headers: source });
   assert.equal(blocked.status, 429);
   assert.equal(blocked.headers.get('retry-after'), '60');
-  assert.equal(fixture.challenges.length, 8);
-
-  const search = verificationFixture();
-  const cookie = await search.verify();
-  for (let number = 0; number < 8; number++) assert.equal((await search.call(query, { cookie })).status, 200);
-  assert.equal((await search.call(query, { cookie })).status, 429);
-  assert.equal(search.upstream.calls.length, 8);
-
-  const invalid = verificationFixture();
-  assert.equal((await invalid.call({ operation: 'verify', token: 'x'.repeat(2049) })).data.code, 'CAPTCHA_FAILED');
-  assert.equal(invalid.challenges.length, 0);
-  const failed = verificationFixture({ storeOverrides: { consume: async () => { throw new Error('distributed store unavailable'); } } });
-  assert.equal((await failed.call({ operation: 'verify', token: 'fixture-only' })).status, 503);
-  assert.equal(failed.challenges.length, 0);
+  assert.notEqual((await fixture.call(searchBody(token, answer), { headers: { 'x-vercel-forwarded-for': '192.0.2.2' } })).status, 429);
+  for (let index = 1; index < 45; index++) assert.equal((await fixture.challenge({ headers: source })).response.status, 200);
+  assert.equal((await fixture.challenge({ headers: source })).response.status, 429);
+  assert.equal(fixture.upstream.calls.length, 1);
 });
 
-test('authorization filters matches and rejects forged, unauthorized, or stale selections', async () => {
-  let authorized = true;
-  const fixture = verificationFixture({ decisions: { allowRecord: () => authorized } });
-  const cookie = await fixture.verify();
-  const search = await fixture.call(query, { cookie });
-  const [first] = search.data.matches;
-  assert.equal(first.studentRef, undefined);
-  assert.equal((await fixture.call({ operation: 'ticket', ref: 'a'.repeat(32) }, { cookie })).data.code, 'ACCESS_DENIED');
-  // A search with indistinguishable names contains no provably authorized individual record.
-  assert.deepEqual((await fixture.call({ ...query, name: 'Riya Fixture' }, { cookie })).data.matches, []);
-  assert.equal((await fixture.call({ operation: 'ticket', ref: first.ref }, { cookie })).data.code, 'ACCESS_DENIED');
-  const fresh = await fixture.call(query, { cookie });
-  authorized = false;
-  assert.equal((await fixture.call({ operation: 'ticket', ref: fresh.data.matches[0].ref }, { cookie })).status, 403);
-  assert.deepEqual((await fixture.call(query, { cookie })).data.matches, []);
-});
-
-test('a released synthetic PDF stays private until a verified, authorized selection requests it', async () => {
-  const fixture = verificationFixture({ settings: goodPdf, released: true });
-  const { cookie, ref, result } = await selectFirst(fixture);
-  assert.equal(result.status, 200);
-  assert.equal(result.data.ticket.seat, '000201');
-  assert.deepEqual(result.data.ticket.download, { status: 'available', href: `/api/hall-ticket/pdf/${ref}` });
-  assert.doesNotMatch(JSON.stringify(result.data), /drive\.google|OFFLINE_TEST_ID|studentRef/);
-  const link = await fixture.call({}, { cookie, ref });
-  assert.equal(link.status, 200);
-  assert.equal(link.headers.get('referrer-policy'), 'no-referrer');
-  const url = new URL(link.data.destination);
-  assert.equal(url.searchParams.get('resourcekey'), '0-Offline_Key');
-  assert.equal(url.searchParams.get('id'), 'OFFLINE_TEST_ID_000201');
-  const reset = await fixture.call({ operation: 'reset' }, { cookie });
-  assert.match(reset.headers.get('set-cookie'), /Max-Age=0/);
-  assert.equal((await fixture.call({}, { cookie, ref })).data.code, 'VERIFICATION_REQUIRED');
-});
-
-test('PDF delivery rechecks release approval, record policy, session expiry and the selected result', async () => {
-  for (const options of [{ settings: goodPdf }, { released: true }]) {
-    const fixture = verificationFixture(options);
-    const { ref, cookie, result } = await selectFirst(fixture);
-    assert.deepEqual(result.data.ticket.download, { status: 'not-released' });
-    assert.equal((await fixture.call({}, { cookie, ref })).data.code, 'NOT_RELEASED');
+test('name-only, seat-only, combined and conflicting criteria preserve approved matching and redaction', async () => {
+  const fixture = verificationFixture();
+  for (const [criteria, expected] of [
+    [{ name: ' tArA   FiX ' }, ['000201', '000202']],
+    [{ name: 'Riya' }, ['000206', '000207']],
+    [{ seat: ' 00a204 ' }, ['00A204']],
+    [{ seat: '201' }, []],
+    [{ name: 'mIR fIX', seat: '00a204' }, ['00A204']],
+    [{ name: 'Tara', seat: '00a204' }, []],
+    [{ seat: 'dup008' }, []],
+    [{ name: 'Duplicate' }, []],
+  ]) {
+    const { status, data } = await fixture.search(criteria);
+    assert.equal(status, 200);
+    assert.deepEqual(data.matches.map(match => match.seat), expected);
+    assert.doesNotMatch(JSON.stringify(data), /PRIVATE_|OFFLINE_|studentRef|drive\.google|0000000000/);
   }
-  let approved = true;
-  const fixture = verificationFixture({ settings: goodPdf, released: true, decisions: { allowDownload: () => approved } });
-  const { ref, cookie } = await selectFirst(fixture);
-  approved = false;
-  assert.equal((await fixture.call({}, { cookie, ref })).data.code, 'ACCESS_DENIED');
-  approved = true;
-  assert.equal((await fixture.call({}, { cookie, ref: 'a'.repeat(32) })).data.code, 'ACCESS_DENIED');
-  await fixture.call(query, { cookie });
-  assert.equal((await fixture.call({}, { cookie, ref })).data.code, 'ACCESS_DENIED');
-  fixture.advance(sessionLifetime);
-  assert.equal((await fixture.call({}, { cookie, ref })).data.code, 'VERIFICATION_EXPIRED');
+  assert.deepEqual((await fixture.search({ name: 'Fixture' })).data, { matches: [], truncated: true });
+  assert.equal((await fixture.search({})).status, 400);
 });
 
-test('missing PDF and unsafe destinations remain unavailable', async () => {
-  const fixture = verificationFixture({ settings: goodPdf, released: true });
-  const { ref, cookie, result } = await selectFirst(fixture, 'Kira Fixture');
+test('an encrypted result grant is limited to its search, rejects tampering and expires', async () => {
+  const fixture = verificationFixture();
+  const first = await fixture.search({ name: 'Tara' });
+  const second = await fixture.search({ name: 'Kira' });
+  const body = { operation: 'ticket', ref: first.data.matches[0].ref };
+  assert.equal((await fixture.call(body, { cookie: second.cookie })).data.code, 'ACCESS_DENIED');
+  const [name, value] = first.cookie.split('=');
+  const forged = name + '=' + tampered(value);
+  for (const cookie of [forged, first.cookie + '; ' + first.cookie, sessionCookieName + '=anything']) {
+    assert.equal((await fixture.call(body, { cookie })).data.code, 'VERIFICATION_REQUIRED');
+  }
+  fixture.advance(300_000);
+  assert.equal((await fixture.call(body, { cookie: first.cookie })).data.code, 'VERIFICATION_EXPIRED');
+});
+
+test('preview uses official fields and PDF requires the selected grant and both releases', async () => {
+  const released = verificationFixture({ released: true });
+  const { search, ref, result, cookie } = await selectFirst(released);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.data.ticket, {
+    name: 'Tara Fixture', seat: '000201', currentStandard: '8', admissionStandard: '9', medium: 'English',
+    classroom: 'Fixture Room A1', venue: 'Fixture Venue A', examDate: '2026-12-20', sample: false,
+    download: { status: 'available', href: '/api/hall-ticket/pdf/' + ref },
+  });
+  assert.doesNotMatch(JSON.stringify(result.data), /drive\.google|OFFLINE_TEST_ID|studentRef/);
+  for (const unselected of [search.cookie, undefined]) assert.equal((await released.call({}, { cookie: unselected, ref })).status, 403);
+  const download = await released.call({}, { cookie, ref });
+  assert.equal(download.status, 200);
+  const url = new URL(download.data.destination);
+  assert.equal(url.hostname, 'drive.google.com');
+  assert.equal(url.searchParams.get('id'), 'OFFLINE_TEST_ID_000201');
+  assert.equal(url.searchParams.get('resourcekey'), '0-Offline_Key');
+  const reset = await released.call({ operation: 'reset' }, { cookie });
+  assert.match(reset.headers.get('set-cookie'), /Max-Age=0/);
+  assert.equal((await released.call({}, { ref })).data.code, 'VERIFICATION_REQUIRED');
+
+  const unreleased = verificationFixture();
+  const preview = await selectFirst(unreleased);
+  assert.deepEqual(preview.result.data.ticket.download, { status: 'not-released' });
+  assert.equal((await unreleased.call({}, { cookie: preview.cookie, ref: preview.ref })).data.code, 'NOT_RELEASED');
+  assert.equal(verificationFixture({ settings: { MAHAVIRAA_LIVE_PDF_RELEASE: 'false' }, released: true }).portal, null);
+});
+
+test('reassignment and newly duplicated seats invalidate old selections at download time', async () => {
+  for (const duplicate of [true, false]) {
+    const fixture = verificationFixture({ released: true });
+    const { ref, cookie } = await selectFirst(fixture);
+    const replacement = [...fixture.upstream.rows[1]];
+    replacement[1] = 'New Fictional Student';
+    if (duplicate) fixture.upstream.rows.push(replacement);
+    else fixture.upstream.rows[1] = replacement;
+    assert.deepEqual((await fixture.call({}, { cookie, ref })).data, { code: 'TICKET_UNAVAILABLE' });
+  }
+});
+
+test('missing or unsafe documents stay unavailable', async () => {
+  const fixture = verificationFixture({ released: true });
+  const { ref, cookie, result } = await selectFirst(fixture, { seat: '000205' });
   assert.deepEqual(result.data.ticket.download, { status: 'pdf-unavailable' });
   assert.equal((await fixture.call({}, { cookie, ref })).data.code, 'PDF_UNAVAILABLE');
   for (const url of [
@@ -213,4 +214,31 @@ test('missing PDF and unsafe destinations remain unavailable', async () => {
     'https://user@drive.google.com/uc?export=download&id=fixture_id_000',
     'http://drive.google.com/uc?export=download&id=fixture_id_000',
   ]) assert.equal(approvedDriveDestination(url), null);
+});
+
+test('upstream errors and timeouts return a generic response without results, secrets or a grant', async () => {
+  for (const transport of [
+    () => { throw new Error('Private upstream detail'); },
+    () => new Response('<html/>'),
+    () => { throw new DOMException('private timeout detail', 'TimeoutError'); },
+  ]) {
+    const fixture = verificationFixture({ transport });
+    const result = await fixture.search(query);
+    assert.equal(result.status, 503);
+    assert.deepEqual(result.data, { code: 'UNAVAILABLE' });
+    assert.equal(result.cookie, undefined);
+  }
+});
+
+test('the restricted local operator cookie still rejects tampering, cross-scope cookies and expiry', () => {
+  const config = { scope: 'fixture-only', sessionSecret: '1a'.repeat(32) };
+  const now = new Date('2026-12-12T04:00:00Z').valueOf();
+  const { token, session } = issueSession(config, now);
+  const cookie = sessionCookieName + '=' + token;
+  assert.deepEqual(readSession(config, cookie, now), { session });
+  assert.equal(readSession(config, sessionCookieName + '=' + tampered(token), now).code, 'VERIFICATION_REQUIRED');
+  assert.equal(readSession(config, cookie + '; ' + cookie, now).code, 'VERIFICATION_REQUIRED');
+  assert.equal(readSession({ ...config, scope: 'another-scope' }, cookie, now).code, 'VERIFICATION_REQUIRED');
+  assert.equal(readSession(config, cookie, now + sessionLifetime).code, 'VERIFICATION_EXPIRED');
+  assert.equal(publicHallTicketConfig({ ...phaseEnv, MAHAVIRAA_HALL_TICKET_PUBLICATION: 'off' }), null);
 });

@@ -1,3 +1,4 @@
+import { headers } from 'next/headers';
 import AnswerKeysSection from '../components/answer-keys/AnswerKeysSection';
 import ExamStateRefresh from '../components/ExamStateRefresh';
 import HallTicketWorkspace from '../components/hall-ticket/HallTicketWorkspace';
@@ -12,11 +13,11 @@ import { liveHallTicketPortal } from '../lib/server/hall-ticket-runtime';
 
 export const dynamic = 'force-dynamic';
 
-export default function Home() {
+export default async function Home() {
   const exam = examExperience();
   const demo = demoEnabled();
-  const siteKey = process.env.MAHAVIRAA_LIVE_PDF_RELEASE === 'true' ? liveHallTicketPortal()?.siteKey : undefined;
-  const actions = serviceActions(exam.phase, exam.answerKeys.status, demo || !!siteKey, !!exam.preparationKit);
+  const publicSearch = liveHallTicketPortal()?.servesHost((await headers()).get('host')) ?? false;
+  const actions = serviceActions(exam.phase, exam.answerKeys.status, demo || publicSearch, !!exam.preparationKit);
   const afterExamDate = exam.phase === 'EXAM_COMPLETED' || exam.phase === 'EXAM_DATE_PASSED';
 
   return (
@@ -35,7 +36,7 @@ export default function Home() {
               <p>{afterExamDate ? 'Check answer-key availability and official updates.' : 'Check hall ticket availability and find official examination resources.'}</p>
             </div>
             <div className={ticketStyles.serviceGrid}>
-              <HallTicketWorkspace demo={demo} siteKey={siteKey} />
+              <HallTicketWorkspace demo={demo} publicSearch={publicSearch} />
               <AnswerKeysSection view={exam.answerKeys} phase={exam.phase} />
             </div>
           </div>

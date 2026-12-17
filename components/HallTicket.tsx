@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { hallTicketClient, HallTicketRequestError } from '../lib/hall-ticket-client';
-import { emptyFilters, type Criteria, type SearchResult, type Ticket } from '../lib/hall-ticket.mjs';
+import type { SearchFields, SearchResult, Ticket } from '../lib/hall-ticket.mjs';
+import HallTicketCaptcha, { type CaptchaAnswer } from './hall-ticket/HallTicketCaptcha';
 import StudentSearchForm from './hall-ticket/StudentSearchForm';
 import VerificationStep from './hall-ticket/VerificationStep';
 import StudentSearchResults from './hall-ticket/StudentSearchResults';
@@ -12,7 +13,7 @@ import styles from './hall-ticket/hall-ticket.module.css';
 type Verification = { stage: 'verify'; verified?: boolean; proof?: string; pending?: 'verify' | 'search'; error?: string };
 type Results = { stage: 'results'; proof?: string; result: SearchResult; loadingRef?: string; error?: string };
 type Preview = { stage: 'preview'; ticket: Ticket; previous: Results; pending?: 'download' | 'reset'; error?: string };
-type View = { stage: 'search' } | Verification | Results | Preview;
+type View = { stage: 'search'; pending?: boolean; error?: string } | Verification | Results | Preview;
 
 const steps = [
   { stage: 'search', label: 'Search' },
@@ -21,7 +22,7 @@ const steps = [
   { stage: 'preview', label: 'Download' },
 ];
 
-const initialCriteria = { name: '', filters: emptyFilters };
+const initialCriteria = { name: '', seat: '' };
 
 function heading(view: View) {
   switch (view.stage) {
@@ -30,7 +31,7 @@ function heading(view: View) {
     case 'results':
       if (view.result.truncated) return 'Narrow your search';
       if (!view.result.matches.length) return 'No matching registrations';
-      return view.result.matches.some(match => match.kind === 'selectable') ? 'Select your registration' : 'Confirm your registration';
+      return 'Select your registration';
     case 'preview': return 'Hall ticket preview';
   }
 }
@@ -54,6 +55,7 @@ function messageFor(error: unknown, fallback: string) {
     case 'CAPTCHA_FAILED': return 'The check could not be verified. Complete the new check to retry.';
     case 'TOO_MANY_REQUESTS': return 'There have been too many requests. Wait a moment and try again.';
     case 'ACCESS_DENIED': return 'Access to these details is unavailable. Contact the exam office for help.';
+    case 'INVALID_INPUT': return 'Check your name and seat number, then edit your search.';
     case 'SEARCH_CHANGED': return 'This selection is out of date. Edit the search and try again.';
     case 'NOT_RELEASED': return 'This hall ticket PDF has not been released.';
     case 'PDF_UNAVAILABLE': return 'The official PDF is unavailable. Contact the exam office for help.';
@@ -61,10 +63,11 @@ function messageFor(error: unknown, fallback: string) {
   }
 }
 
-export default function HallTicket({ demo, siteKey }: { demo: boolean; siteKey?: string }) {
-  const [criteria, setCriteria] = useState<Criteria>(initialCriteria);
+export default function HallTicket({ demo, publicSearch, localOperator }: { demo: boolean; publicSearch?: boolean; localOperator?: boolean }) {
+  const [criteria, setCriteria] = useState<SearchFields>(initialCriteria);
   const [view, setView] = useState<View>({ stage: 'search' });
-  const [challengeAttempt, setChallengeAttempt] = useState(0);
+  const [captcha, setCaptcha] = useState<CaptchaAnswer | null>(null);
+  const [captchaAttempt, setCaptchaAttempt] = useState(0);
   const request = useRef<AbortController | null>(null);
   const stageHeading = useRef<HTMLHeadingElement>(null);
   const previousStage = useRef<View['stage']>('search');
@@ -81,6 +84,7 @@ export default function HallTicket({ demo, siteKey }: { demo: boolean; siteKey?:
   function goTo(next: View) {
     request.current?.abort();
     request.current = null;
+    if (next.stage === 'search') setCaptcha(null);
     setView(next);
   }
 
@@ -107,14 +111,13 @@ export default function HallTicket({ demo, siteKey }: { demo: boolean; siteKey?:
     }
   }
 
-  function verify(token?: string) {
-    void perform({ stage: 'verify', pending: 'verify' }, signal => hallTicketClient.verify(token, signal),
+  function verify() {
+    void perform({ stage: 'verify', pending: 'verify' }, hallTicketClient.verify,
       ({ proof, verified }) => {
         if (demo ? !proof : verified !== true) throw new HallTicketRequestError('UNAVAILABLE');
         return { stage: 'verify', proof, verified: true };
       },
       error => {
-        if (!demo) setChallengeAttempt(value => value + 1);
         return { stage: 'verify', error: messageFor(error, demo
           ? 'The demo check could not be completed. Run verification again to retry.'
           : 'The verification service is temporarily unavailable. Complete the new check to retry.') };
@@ -129,11 +132,38 @@ export default function HallTicket({ demo, siteKey }: { demo: boolean; siteKey?:
       });
   }
 
+  function searchPublic() {
+    if (!captcha) return;
+    void perform<View>({ stage: 'search', pending: true }, async signal => {
+      const result = await hallTicketClient.search(criteria, undefined, signal, captcha);
+      const results: Results = { stage: 'results', result };
+      if (result.matches.length !== 1) return results;
+      try {
+        const { ticket } = await hallTicketClient.ticket(result.matches[0].ref, undefined, signal);
+        return { stage: 'preview', ticket, previous: results };
+      } catch (error) {
+        return { ...results, error: messageFor(error, 'The ticket could not be opened. Select the registration to retry.') };
+      }
+    }, result => {
+      setCaptcha(null);
+      return result;
+    }, error => {
+      setCaptcha(null);
+      setCaptchaAttempt(value => value + 1);
+      return { stage: 'search', error: messageFor(error, 'Search is temporarily unavailable. Refresh the code and try again.') };
+    });
+  }
+
+  function recoverVerification(error: unknown): View | null {
+    const recovery = verificationRecovery(error, demo);
+    return publicSearch && recovery ? { stage: 'search', error: 'Your search expired. Enter a new code to continue.' } : recovery;
+  }
+
   function select(results: Results, ref: string) {
     const { proof, result } = results;
     void perform({ stage: 'results', proof, result, loadingRef: ref }, signal => hallTicketClient.ticket(ref, proof, signal),
       ({ ticket }) => ({ stage: 'preview', ticket, previous: { stage: 'results', proof, result } }),
-      error => verificationRecovery(error, demo) ?? {
+      error => recoverVerification(error) ?? {
         stage: 'results', proof, result,
         error: error instanceof HallTicketRequestError && error.code === 'TICKET_UNAVAILABLE'
           ? 'This ticket is unavailable. Search again or contact the exam office if the details are correct.'
@@ -151,7 +181,7 @@ export default function HallTicket({ demo, siteKey }: { demo: boolean; siteKey?:
         link.rel = 'noreferrer';
         link.click();
         return preview;
-      }, error => verificationRecovery(error, demo) ?? {
+      }, error => recoverVerification(error) ?? {
         ...preview, error: messageFor(error, 'The download service is temporarily unavailable. Try again in a moment.'),
       });
   }
@@ -168,8 +198,9 @@ export default function HallTicket({ demo, siteKey }: { demo: boolean; siteKey?:
     goTo({ stage: 'search' });
   }
 
-  const stepIndex = steps.findIndex(step => step.stage === view.stage);
-  const announcement = view.stage === 'verify' ? (
+  const displayedSteps = publicSearch ? steps.filter(step => step.stage !== 'verify') : steps;
+  const stepIndex = displayedSteps.findIndex(step => step.stage === view.stage);
+  const announcement = view.stage === 'search' && view.pending ? 'Searching registrations.' : view.stage === 'verify' ? (
     view.pending === 'search' ? 'Searching registrations.'
       : view.pending === 'verify' ? (demo ? 'Running demo verification.' : 'Verifying the check.')
         : view.verified ? (demo ? 'Demo verification complete.' : 'Verification complete.') : ''
@@ -180,8 +211,8 @@ export default function HallTicket({ demo, siteKey }: { demo: boolean; siteKey?:
 
   return (
     <>
-      <ol className={styles.progress} aria-label="Hall ticket progress" role="list">
-        {steps.map((step, index) => (
+      <ol className={publicSearch ? `${styles.progress} ${styles.publicProgress}` : styles.progress} aria-label="Hall ticket progress" role="list">
+        {displayedSteps.map((step, index) => (
           <li key={step.stage} aria-current={index === stepIndex ? 'step' : undefined} data-complete={index < stepIndex || undefined}>
             <span className={styles.stepNumber} aria-hidden="true">{index < stepIndex ? '✓' : index + 1}</span>
             {step.label}{index < stepIndex && <span className={styles.srOnly}>, complete</span>}
@@ -191,9 +222,17 @@ export default function HallTicket({ demo, siteKey }: { demo: boolean; siteKey?:
       <div className={styles.stage}>
         <h4 className={styles.stageHeading} ref={stageHeading} tabIndex={-1}>{heading(view)}</h4>
         <p className={styles.srOnly} role="status">{announcement}</p>
-        {view.stage === 'search' && <StudentSearchForm demo={demo} criteria={criteria} onChange={setCriteria} onContinue={() => goTo({ stage: 'verify' })} />}
+        {view.stage === 'search' && (
+          <>
+            {view.error && <p className={styles.feedback} role="alert">{view.error}</p>}
+            <StudentSearchForm criteria={criteria} onChange={setCriteria} onContinue={publicSearch ? searchPublic : () => goTo({ stage: 'verify' })}
+              disabled={publicSearch && (!captcha || view.pending)} label={publicSearch ? (view.pending ? 'Searching…' : 'Search Hall Ticket') : undefined}>
+              {publicSearch && <HallTicketCaptcha key={captchaAttempt} onAnswer={setCaptcha} disabled={view.pending} />}
+            </StudentSearchForm>
+          </>
+        )}
         {view.stage === 'verify' && <VerificationStep criteria={criteria} verified={!!view.verified} pending={view.pending} error={view.error}
-          siteKey={siteKey} challengeAttempt={challengeAttempt} onVerify={verify}
+          localOperator={localOperator} onVerify={verify}
           onSearch={() => { if (view.verified) search(view.proof); }} onEdit={() => goTo({ stage: 'search' })} />}
         {view.stage === 'results' && <StudentSearchResults result={view.result} loadingRef={view.loadingRef} error={view.error}
           onSelect={ref => select(view, ref)} onEdit={() => goTo({ stage: 'search' })} />}

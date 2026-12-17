@@ -14,33 +14,21 @@ export default function StudentSearchResults({ result, loadingRef, error, onSele
   return (
     <>
       {truncated ? (
-        <p className={styles.feedbackNeutral}>This search matched too many registrations. Enter more of the name or choose an academic filter.</p>
+        <p className={styles.feedbackNeutral}>Enter more of the registered name or add your seat number to narrow the search.</p>
       ) : matches.length === 0 ? (
-        <p className={styles.feedbackNeutral}>Check the spelling of the registered name or clear a filter and try again.</p>
+        <p className={styles.feedbackNeutral}>Check the name and seat number, including any leading zeros. If your details are correct, contact the exam office.</p>
       ) : (
         <>
-          {matches.some(match => match.kind === 'selectable') && <p className={styles.stageIntro}>Choose the registration that matches your details.</p>}
+          <p className={styles.stageIntro}>Choose the registration that matches your details.</p>
           <ul className={styles.matchList} role="list" aria-label="Matching registrations">
-            {matches.map(match => {
-              const details = [`Admission Std. ${match.admissionStandard}`, match.medium, match.stream].filter(Boolean).join(' · ');
-              if (match.kind === 'ambiguous') {
-                return (
-                  <li className={styles.ambiguous} key={JSON.stringify([match.name, details])}>
-                    <strong>{match.name}</strong>
-                    <span>{details}</span>
-                    <p>{match.count} registrations share these details. Contact the exam office to confirm your record.</p>
-                  </li>
-                );
-              }
-              return (
-                <li key={match.ref}>
-                  <button className={styles.match} type="button" aria-disabled={loadingRef ? true : undefined} onClick={() => onSelect(match.ref)}>
-                    <span><strong>{match.name}</strong><small>{details}</small></span>
-                    <span className={styles.selectLabel}>{loadingRef === match.ref ? 'Opening…' : 'Select'} <span aria-hidden="true">→</span></span>
-                  </button>
-                </li>
-              );
-            })}
+            {matches.map(match => (
+              <li key={match.ref}>
+                <button className={styles.match} type="button" aria-disabled={loadingRef ? true : undefined} onClick={() => onSelect(match.ref)}>
+                  <span><strong>{match.name}</strong><small>Seat {match.seat} · Admission Std. {match.admissionStandard} · {match.medium}</small></span>
+                  <span className={styles.selectLabel}>{loadingRef === match.ref ? 'Opening…' : 'Select'} <span aria-hidden="true">→</span></span>
+                </button>
+              </li>
+            ))}
           </ul>
         </>
       )}

@@ -1,22 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { searchDemo, demoTicket, demoEnabled } from '../lib/demo.mjs';
-import { emptyFilters } from '../lib/hall-ticket.mjs';
 
 test('searches case-insensitively, returns limited fields', () => {
-  const { matches } = searchDemo(' MIRA ');
+  const { matches } = searchDemo({ name: ' MIRA ' });
   assert.equal(matches.length, 2);
-  assert.equal(matches[0].student.seat, undefined);
+  assert.equal(matches[0].student.seat, '000101');
+  assert.deepEqual(Object.keys(matches[0].student).sort(), ['admissionStandard', 'currentStandard', 'medium', 'name', 'seat']);
 });
 
-test('class transition filter uses admission standard', () => {
-  const { matches } = searchDemo('mira', { ...emptyFilters, admissionStandard: '9' });
-  assert.equal(matches.length, 1);
-  assert.equal(matches[0].student.currentStandard, '8');
+test('matches a full alphanumeric seat and excludes duplicate seats', () => {
+  const { matches } = searchDemo({ seat: ' 00a103 ' });
+  assert.equal(matches[0].student.admissionStandard, '11');
+  assert.equal(matches[0].student.seat, '00A103');
+  assert.deepEqual(searchDemo({ seat: 'dup001' }).matches, []);
+  assert.equal(demoTicket('demo-14'), null);
 });
 
 test('invalid or short queries yield no records', () => {
-  for (const query of [' ', 'mi', 'x'.repeat(101)]) assert.deepEqual(searchDemo(query).matches, []);
+  for (const query of [' ', 'mi', 'x'.repeat(101)]) assert.deepEqual(searchDemo({ name: query }).matches, []);
 });
 
 test('ticket preserves leading zeros and unknown IDs return null', () => {

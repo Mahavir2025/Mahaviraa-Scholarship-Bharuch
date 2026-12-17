@@ -40,11 +40,11 @@ export default function HallTicketPreview({ ticket, canChangeStudent, onChangeSt
         <dl className={styles.ticketDetails}>
           <div className={styles.ticketName}><dt>Student name</dt><dd>{ticket.name}</dd></div>
           <div className={styles.seat}><dt>Seat number</dt><dd>{ticket.seat}</dd></div>
-          <div><dt>Admission standard</dt><dd>Std. {ticket.admissionStandard} <small>Currently in Std. {ticket.currentStandard}</small></dd></div>
+          <div><dt>Admission standard</dt><dd>Std. {ticket.admissionStandard}</dd></div>
           <div><dt>Medium</dt><dd>{ticket.medium}</dd></div>
-          {ticket.stream && <div><dt>Stream</dt><dd>{ticket.stream}</dd></div>}
           <div><dt>Examination date</dt><dd><time dateTime={ticket.examDate}>{examDateFormat.format(new Date(ticket.examDate))}</time></dd></div>
-          <div><dt>Examination centre</dt><dd>{ticket.centre}</dd></div>
+          <div><dt>Classroom</dt><dd>{ticket.classroom || 'Awaiting confirmation'}</dd></div>
+          <div><dt>Examination venue</dt><dd>{ticket.venue || 'Awaiting confirmation'}</dd></div>
         </dl>
       </article>
       <div className={styles.downloadArea}>

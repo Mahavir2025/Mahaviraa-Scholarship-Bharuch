@@ -1,7 +1,7 @@
-import type { Filters, Student, Ticket } from './hall-ticket.mjs';
+import type { Student, Ticket } from './hall-ticket.mjs';
 
-export function searchDemo(name: unknown, filters?: Filters): {
-  matches: { student: Student; ids: string[] }[];
+export function searchDemo(criteria: unknown): {
+  matches: { student: Student; id: string }[];
   truncated: boolean;
 };
 export function demoTicket(id: string): Extract<Ticket, { sample: true }> | null;

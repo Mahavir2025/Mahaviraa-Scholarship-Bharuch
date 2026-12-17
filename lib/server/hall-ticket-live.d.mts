@@ -1,22 +1,11 @@
-import type { AdmissionStandard, CurrentStandard, Stream } from '../hall-ticket.mjs';
+import type { Criteria, SearchFields, Student } from '../hall-ticket.mjs';
 
 export type LiveDataset = 'synthetic' | 'mahaviraa';
-export type LiveFilters = {
-  admissionStandard?: AdmissionStandard | '';
-  medium?: string;
-  stream?: Stream | '';
-  board?: string;
-  centre?: string;
-};
-export type LiveCriteria = { name: string; filters: LiveFilters };
-type Student = { name: string; currentStandard: CurrentStandard; admissionStandard: AdmissionStandard; medium: string; stream: Stream | null };
 type StudentRecord = Student & { studentRef: string };
-type Match = (StudentRecord & { kind: 'selectable' }) | (Student & { kind: 'ambiguous'; count: number });
 type Document = { status: 'not-released' | 'pdf-unavailable' } | { status: 'available'; downloadUrl: string };
 
 type Access<Session> = { session: Session } & (
-  | { operation: 'options'; input: LiveFilters }
-  | { operation: 'search'; input: LiveCriteria }
+  | { operation: 'search'; input: SearchFields }
   | { operation: 'student' | 'ticket'; input: { studentRef: string } }
 );
 type Decision = boolean | Promise<boolean>;
@@ -33,7 +22,7 @@ export class LiveHallTicketError extends Error {
   constructor(code: string);
 }
 
-export function signedRequest(secret: string, dataset: LiveDataset, operation: 'health' | 'options' | 'search' | 'student' | 'ticket',
+export function signedRequest(secret: string, dataset: LiveDataset, operation: 'health' | 'search' | 'student' | 'ticket',
   input: object, options?: { timestamp?: number; nonce?: string }): { payload: string; signature: string };
 
 export function createLiveHallTicketService<Context = unknown, Session extends object = Record<string, unknown>>(options?: {
@@ -46,13 +35,10 @@ export function createLiveHallTicketService<Context = unknown, Session extends o
     dataset: LiveDataset; headersValid: true; released: boolean; totalRows: number;
     usableRows: number; invalidRows: number; duplicateSeatNumbers: number; validPdfReferences: number;
   }>;
-  options(filters: LiveFilters, context: Context): Promise<{
-    standards: string[]; mediums: string[]; streams: string[]; boards: string[]; centres: string[];
-  }>;
-  search(criteria: LiveCriteria, context: Context): Promise<{ matches: Match[]; truncated: boolean }>;
+  search(criteria: Criteria, context: Context): Promise<{ matches: StudentRecord[]; truncated: boolean }>;
   student(studentRef: string, context: Context): Promise<StudentRecord>;
   ticket(studentRef: string, context: Context): Promise<{
-    student: StudentRecord; seat: string; examCentre: string; examClass: string;
+    student: StudentRecord; venue: string; classroom: string;
     generation: 'unknown' | 'generated' | 'pending'; document: Document;
   }>;
 };

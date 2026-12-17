@@ -1,7 +1,7 @@
 const requestWindowMs_ = 90000;
 const futureSkewMs_ = 10000;
 const replayKey_ = 'MAHAVIRAA_REQUEST_NONCES';
-const operations_ = ['health', 'options', 'search', 'student', 'ticket'];
+const operations_ = ['health', 'search', 'student', 'ticket'];
 
 function doPost(event) {
   let dataset;
@@ -21,7 +21,7 @@ function doPost(event) {
     reserveNonce_(store, request);
 
     const config = sheetConfig_(properties);
-    const range = `'${config.tab.replace(/'/g, "''")}'`;
+    const range = `'${config.tab.replace(/'/g, "''")}'!A:M`;
     const response = Sheets.Spreadsheets.Values.get(config.spreadsheetId, range, {
       majorDimension: 'ROWS',
       valueRenderOption: 'FORMATTED_VALUE',

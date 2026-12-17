@@ -1,11 +1,8 @@
-import { createLiveHallTicketPortal, type HallTicketDeploymentBindings } from './hall-ticket-portal.mjs';
-
-// Install the approved access policy, trusted network identity and durable store together.
-const deployment: HallTicketDeploymentBindings = {};
+import { createPublicHallTicketPortal } from './hall-ticket-public.mjs';
 
 export function liveHallTicketPortal() {
   try {
-    return createLiveHallTicketPortal(deployment);
+    return createPublicHallTicketPortal();
   } catch {
     return null;
   }

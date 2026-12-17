@@ -2,18 +2,18 @@ import { examOffice } from '../../lib/site-contact';
 import HallTicketFlow from './HallTicketFlow';
 import styles from './hall-ticket.module.css';
 
-export default function HallTicketWorkspace({ demo, siteKey }: { demo: boolean; siteKey?: string }) {
-  const enabled = demo || !!siteKey;
+export default function HallTicketWorkspace({ demo, publicSearch, localOperator }: { demo: boolean; publicSearch?: boolean; localOperator?: boolean }) {
+  const enabled = demo || publicSearch || localOperator;
 
   return (
     <section id="hall-ticket" className={styles.workspace} aria-labelledby="hall-ticket-title" tabIndex={-1}>
       <div className={styles.workspaceHeader}>
         {demo && <p className={styles.demoLabel}>Local demo <span>Fictional records</span></p>}
         <h3 id="hall-ticket-title">{enabled ? 'Download Your Hall Ticket' : 'Hall Tickets Coming Soon'}</h3>
-        {enabled && <p>Enter the details used to register for the Mahaviraa Scholarship Exam.</p>}
+        {enabled && <p>Enter your registered name or seat number to find your hall ticket.</p>}
       </div>
       {enabled ? (
-        <HallTicketFlow demo={demo} siteKey={demo ? undefined : siteKey} />
+        <HallTicketFlow demo={demo} publicSearch={publicSearch} localOperator={localOperator} />
       ) : (
         <div className={styles.comingSoon}>
           <span className={styles.comingSoonIcon} aria-hidden="true">

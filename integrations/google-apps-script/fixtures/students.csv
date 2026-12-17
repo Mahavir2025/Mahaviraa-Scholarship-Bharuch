@@ -1,13 +1,13 @@
-Registered Name,Current Class,Language,Track,School Board,Registration Centre,Seat Text,Exam Venue,Exam Room,Hall Ticket Link,Generator Status,Unmapped Private Field
-Tara Fixture,VIII,ENG,,CBSE,Fixture Centre A,000201,Fixture Venue A,,https://drive.google.com/file/d/OFFLINE_TEST_ID_000201/view?usp=sharing&resourcekey=0-Offline_Key,Generated,REMOVE_FROM_RESPONSES
-Tara Fixture,IX,GUJ,,GSEB,Fixture Centre B,000202,Fixture Venue B,,,Generated,
-Samir Fixture,X,ENG,SCI,CBSE,Fixture Centre A,000203,Fixture Venue A,,https://example.invalid/fake.pdf,Generated,
-Samir Fixture,X,ENG,COM,CBSE,Fixture Centre B,000204,Fixture Venue B,,https://drive.google.com/open?id=OFFLINE_TEST_ID_000204,Pending,
-Kira Fixture,X,GUJ,SCI,GSEB,Fixture Centre C,000205,Fixture Venue C,,,Pending,
-Riya Fixture,X,GUJ,COM,GSEB,Fixture Centre B,000206,Fixture Venue B,,,,
-Riya Fixture,X,GUJ,COM,GSEB,Fixture Centre B,000207,Fixture Venue B,,,,
-Duplicate Fixture,VIII,ENG,,CBSE,Fixture Centre A,000208,Fixture Venue A,,,,
-Other Duplicate,VIII,ENG,,CBSE,Fixture Centre B,000208,Fixture Venue B,,,,
-Jay Fixture,VIII,ENG,,CBSE,Fixture Centre A,000209,Fixture Venue A,,,,
-Niyati Fixture,IX,GUJ,,GSEB,Fixture Centre B,000210,Fixture Venue B,,,,
-Missing Stream Fixture,X,ENG,,CBSE,Fixture Centre A,000211,Fixture Venue A,,,,
+Fixture Row,StudentName,Current Class,Medium,Guardian Fixture,Phone Fixture,Unused Document ID,Unused Document URL,SeatNo,Classroom,Examination Venue,Generator Status,Merged Doc URL - Hall Ticket
+1,Tara Fixture,VIII,ENG,PRIVATE_GUARDIAN_FIXTURE,0000000000,PRIVATE_DOC_FIXTURE,,000201,Fixture Room A1,Fixture Venue A,Generated,https://drive.google.com/file/d/OFFLINE_TEST_ID_000201/view?usp=sharing&resourcekey=0-Offline_Key
+2,Tara Fixture,IX,GUJ,,,,https://drive.google.com/open?id=OFFLINE_DECOY_URL,000202,Fixture Room B1,Fixture Venue B,Generated,
+3,Samir Fixture,X,ENG,,,,,000203,Fixture Room A2,Fixture Venue A,Generated,https://example.invalid/fake.pdf
+4,Samir Fixture,X,ENG,,,,,00A204,Fixture Room B2,Fixture Venue B,Pending,https://drive.google.com/open?id=OFFLINE_TEST_ID_000204
+5,Kira Fixture,X,GUJ,,,,,000205,Fixture Room C1,Fixture Venue C,Pending,
+6,Riya Fixture,X,GUJ,,,,,000206,Fixture Room B3,Fixture Venue B,,
+7,Riya Fixture,X,GUJ,,,,,000207,Fixture Room B4,Fixture Venue B,,
+8,Duplicate Fixture,VIII,ENG,,,,,Dup008,Fixture Room A3,Fixture Venue A,,
+9,Other Duplicate,VIII,INVALID,,,,,dUP008,Fixture Room B5,Fixture Venue B,,
+10,Jay Fixture,VIII,ENG,,,,,000209,Fixture Room A4,Fixture Venue A,,
+11,Niyati Fixture,IX,GUJ,,,,,000210,Fixture Room B6,Fixture Venue B,,
+12,Reva Fixture,X,ENG,,,,,000211,Fixture Room A5,Fixture Venue A,,

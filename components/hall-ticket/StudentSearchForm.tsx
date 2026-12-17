@@ -1,24 +1,33 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { maxNameLength, media, streams, transitions, validStudentName, type Criteria, type Filters } from '../../lib/hall-ticket.mjs';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { maxNameLength, maxSeatLength, validSeatNumber, validStudentName, type SearchFields } from '../../lib/hall-ticket.mjs';
 import styles from './hall-ticket.module.css';
 
 type Props = {
-  demo: boolean;
-  criteria: Criteria;
-  onChange: (criteria: Criteria) => void;
+  criteria: SearchFields;
+  onChange: (criteria: SearchFields) => void;
   onContinue: () => void;
+  children?: ReactNode;
+  disabled?: boolean;
+  label?: string;
 };
 
-export default function StudentSearchForm({ demo, criteria, onChange, onContinue }: Props) {
-  const { name, filters } = criteria;
-  const [invalidName, setInvalidName] = useState(false);
+export default function StudentSearchForm({ criteria, onChange, onContinue, children, disabled, label = 'Find My Hall Ticket' }: Props) {
+  const { name, seat } = criteria;
+  const [submitted, setSubmitted] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
+  const seatInput = useRef<HTMLInputElement>(null);
+  const empty = !name.trim() && !seat.trim();
+  const invalidName = !!name.trim() && !validStudentName(name);
+  const invalidSeat = !!seat.trim() && !validSeatNumber(seat);
+  const showNameError = submitted && invalidName;
+  const showSeatError = submitted && invalidSeat;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!validStudentName(name)) {
-      setInvalidName(true);
-      nameInput.current?.focus();
+    if (empty || disabled) return;
+    if (invalidName || invalidSeat) {
+      setSubmitted(true);
+      (invalidName ? nameInput : seatInput).current?.focus();
       return;
     }
     onContinue();
@@ -28,7 +37,7 @@ export default function StudentSearchForm({ demo, criteria, onChange, onContinue
     <form className={styles.form} onSubmit={submit} noValidate>
       <noscript><p className={styles.fieldHint}>Enable JavaScript to search, or call the exam office below.</p></noscript>
       <div className={styles.field}>
-        <label htmlFor="hall-student-name">Student name</label>
+        <label htmlFor="hall-student-name">Student Name</label>
         <input
           id="hall-student-name"
           ref={nameInput}
@@ -36,57 +45,36 @@ export default function StudentSearchForm({ demo, criteria, onChange, onContinue
           autoComplete="off"
           autoCapitalize="words"
           spellCheck={false}
-          required
           maxLength={maxNameLength}
-          aria-invalid={invalidName || undefined}
-          aria-describedby={invalidName ? 'hall-name-error hall-name-hint' : 'hall-name-hint'}
+          aria-invalid={showNameError || undefined}
+          aria-describedby={showNameError ? 'hall-name-error hall-search-hint' : 'hall-search-hint'}
           value={name}
-          onChange={event => {
-            onChange({ ...criteria, name: event.currentTarget.value });
-            setInvalidName(false);
-          }}
+          onChange={event => onChange({ ...criteria, name: event.currentTarget.value })}
         />
-        {invalidName && <p className={styles.fieldError} id="hall-name-error" role="alert">Enter at least 3 characters from the registered student name.</p>}
-        <p id="hall-name-hint" className={styles.fieldHint}>{demo ? <>Try <strong>Mira</strong> to see multiple fictional registrations.</> : 'Use the name from your exam registration.'}</p>
+        {showNameError && <p className={styles.fieldError} id="hall-name-error" role="alert">Enter at least three letters from the registered name. Use the spelling and punctuation on the registration.</p>}
       </div>
-
-      <fieldset className={styles.filters}>
-        <legend>Academic filters <span>Optional</span></legend>
-        <div className={styles.filterGrid}>
-          <div className={styles.field}>
-            <label htmlFor="hall-admission-standard">Admission standard</label>
-            <select
-              id="hall-admission-standard"
-              value={filters.admissionStandard}
-              onChange={event => onChange({ ...criteria, filters: { ...filters, admissionStandard: event.currentTarget.value as Filters['admissionStandard'], stream: '' } })}
-            >
-              <option value="">All admission standards</option>
-              {transitions.map(({ currentStandard, admissionStandard }) => (
-                <option key={admissionStandard} value={admissionStandard}>Std. {admissionStandard} | Currently in Std. {currentStandard}</option>
-              ))}
-            </select>
-          </div>
-          <div className={styles.field}>
-            <label htmlFor="hall-medium">Medium</label>
-            <select id="hall-medium" value={filters.medium} onChange={event => onChange({ ...criteria, filters: { ...filters, medium: event.currentTarget.value as Filters['medium'] } })}>
-              <option value="">All mediums</option>
-              {media.map(medium => <option key={medium}>{medium}</option>)}
-            </select>
-          </div>
-          {filters.admissionStandard === '11' && (
-            <div className={styles.field}>
-              <label htmlFor="hall-stream">Stream for Std. 11</label>
-              <select id="hall-stream" value={filters.stream} onChange={event => onChange({ ...criteria, filters: { ...filters, stream: event.currentTarget.value as Filters['stream'] } })}>
-                <option value="">All streams</option>
-                {streams.map(stream => <option key={stream}>{stream}</option>)}
-              </select>
-            </div>
-          )}
-        </div>
-      </fieldset>
-
+      <div className={styles.field}>
+        <label htmlFor="hall-seat-number">Seat Number</label>
+        <input
+          id="hall-seat-number"
+          ref={seatInput}
+          type="text"
+          inputMode="text"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          maxLength={maxSeatLength}
+          aria-invalid={showSeatError || undefined}
+          aria-describedby={showSeatError ? 'hall-seat-error hall-search-hint' : 'hall-search-hint'}
+          value={seat}
+          onChange={event => onChange({ ...criteria, seat: event.currentTarget.value })}
+        />
+        {showSeatError && <p className={styles.fieldError} id="hall-seat-error" role="alert">Enter the full seat number using letters, digits or hyphens.</p>}
+      </div>
+      <p id="hall-search-hint" className={styles.fieldHint}>You can enter either one or both details.</p>
+      {children}
       <div className={styles.actions}>
-        <button className={styles.primary} type="submit">Continue to verification <span aria-hidden="true">→</span></button>
+        <button className={styles.primary} type="submit" disabled={empty || disabled}>{label}</button>
       </div>
     </form>
   );

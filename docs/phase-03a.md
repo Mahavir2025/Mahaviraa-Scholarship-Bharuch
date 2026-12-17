@@ -1,5 +1,7 @@
 # Phase 03A Hall Ticket
 
+The Phase 03A workflow and screenshots below are historical. For the current two-field workflow and mapping, see the [Phase 03B Hall Ticket guide](phase-03b-production-setup.md).
+
 The Hall Ticket workspace uses the existing `#hall-ticket` anchor. The navbar, hero and eligibility links continue to land there. The Answer Key retains its original content and release state.
 
 ## Local demonstration

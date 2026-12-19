@@ -117,19 +117,19 @@ test('clarification opens and closes independently at the exact configured bound
   assert.equal(render(opening, schedule, examples.unreleased).answerKeys.clarification.status, 'unreleased');
 });
 
-test('legacy result dates and external resources cannot publish the Results portal', () => {
+test('result dates are informational and an approved resource needs a valid destination', () => {
   const resource = { kind: 'pdf', url: resultUrl };
   assert.equal(render(examDay).results, null);
-  assert.deepEqual(render(completion, { examEndsAt: end }).results, { status: 'coming-soon' });
+  assert.deepEqual(render(completion, { examEndsAt: end }).results, { status: 'unannounced' });
   const at = Date.parse('2026-12-24T13:00:00+05:30');
   for (const results of [{ date: resultDate, resource }, { date: resultDate, enabled: true, resource: { ...resource, url: 'http://example.invalid/' } }]) {
     const result = render(at, { examEndsAt: end, results });
-    assert.equal(result.results.status, 'coming-soon');
+    assert.equal(result.results.status, 'announced');
     assert.doesNotMatch(JSON.stringify(result), /SYNTHETIC_PHASE04B/);
   }
-  assert.deepEqual(render(at, { examEndsAt: end, results: { date: resultDate, enabled: true, resource } }).results, { status: 'coming-soon' });
+  assert.deepEqual(render(at, { examEndsAt: end, results: { date: resultDate, enabled: true, resource } }).results, { status: 'published', href: resultUrl });
   for (const date of ['2026-02-30','2026-12-19']) {
-    assert.equal(render(at, { examEndsAt: end, results: { date, enabled: true, resource } }).results.status, 'coming-soon');
+    assert.equal(render(at, { examEndsAt: end, results: { date, enabled: true, resource } }).results.status, 'unannounced');
   }
 });
 
@@ -148,7 +148,7 @@ test('stamp follows public changes, excludes withheld URLs and bounds check inte
   const newState = render(opening, schedule, answers);
   assert.equal(previous.stamp.checkAfterMs, 2000);
   assert.equal(render(opening - 1, schedule, answers).stamp.checkAfterMs, 250);
-  assert.equal(newState.stamp.checkAfterMs, 30_000);
+  assert.equal(newState.stamp.checkAfterMs, 300_000);
   assert.notEqual(previous.stamp.revision, newState.stamp.revision);
   assert.equal(newState.stamp.revision, render(opening + 2400, schedule, answers).stamp.revision);
   assert.notEqual(newState.stamp.revision, render(closing, schedule, answers).stamp.revision);

@@ -11,7 +11,6 @@ const links = [
   { href: '#main', label: 'Home' },
   { href: '#hall-ticket', label: 'Hall Ticket' },
   { href: '#answer-keys', label: 'Answer Keys' },
-  { href: '/results', label: 'Results' },
 ];
 
 function subscribeToHash(onChange: () => void) {
@@ -24,7 +23,7 @@ function currentHash() {
   return hash === '#answer-key' ? '#answer-keys' : hash || '#main';
 }
 
-export default function SiteHeader({ primary, showHallTicket, results, preparationKit }: ServiceActions & { preparationKit: PreparationKit | null }) {
+export default function SiteHeader({ primary, showHallTicket, preparationKit }: ServiceActions & { preparationKit: PreparationKit | null }) {
   const active = useSyncExternalStore(subscribeToHash, currentHash, () => '#main');
   const header = useRef<HTMLElement>(null);
   const menu = useRef<HTMLDetailsElement>(null);
@@ -55,10 +54,8 @@ export default function SiteHeader({ primary, showHallTicket, results, preparati
   }
 
   const promoteKeys = primary === 'answer-keys';
-  const promoteResults = primary === 'results';
   const sections = links.filter(({ href }) =>
-    (href !== '#hall-ticket' || promoteResults || (promoteKeys && !!preparationKit)) &&
-    (href !== '#answer-keys' || !promoteKeys) && (href !== '/results' || !promoteResults));
+    (href !== '#hall-ticket' || (promoteKeys && !!preparationKit)) && (href !== '#answer-keys' || !promoteKeys));
   const navigationLinks = <>
     {sections.map(({ href, label }) => (
       <a key={href} href={href} aria-current={active === href ? 'location' : undefined} onClick={closeMenu}
@@ -103,7 +100,7 @@ export default function SiteHeader({ primary, showHallTicket, results, preparati
           </nav>
         </details>
 
-        <CampaignActions actions={{ primary, showHallTicket, results }} preparationKit={preparationKit} className={styles.headerActions}
+        <CampaignActions actions={{ primary, showHallTicket }} preparationKit={preparationKit} className={styles.headerActions}
           header active={active} onNavigate={closeMenu} />
       </div>
     </header>

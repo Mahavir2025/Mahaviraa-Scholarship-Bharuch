@@ -36,6 +36,7 @@
 
 .brand {
   display: flex;
+  min-height: 44px;
   width: fit-content;
   align-items: center;
   gap: 10px;

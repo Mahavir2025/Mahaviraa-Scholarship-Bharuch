@@ -87,7 +87,7 @@
 .bottom a {
   display: inline-flex;
   align-items: center;
-  min-height: 32px;
+  min-height: 44px;
   color: #142d85;
   font-weight: 660;
 }

@@ -1,0 +1,12 @@
+{
+  "sheetTab": "Mahaviraa Hall Ticket",
+  "headerMap": {
+    "StudentName": { "column": "B", "header": "StudentName" },
+    "AdmissionStandard": { "column": "C", "header": "Standard" },
+    "Medium": { "column": "D", "header": "Medium" },
+    "SeatNo": { "column": "I", "header": "SeatNo" },
+    "Marks": { "column": "P", "header": "Marks" },
+    "ScholarshipPercentage": { "column": "Q", "header": "Scholarship PR" },
+    "Rank": { "column": "R", "header": "Rank" }
+  }
+}

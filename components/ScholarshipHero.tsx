@@ -21,12 +21,11 @@ const headings = {
 function ResultInformation({ results }: { results: ExamResults }) {
   return (
     <section className={styles.resultNote} aria-labelledby="result-title">
-      <h2 id="result-title">{results.status === 'unannounced' ? 'Results coming soon' : 'Result announcement'}</h2>
-      {results.status === 'published' ? (
-        <a href={results.href} target="_blank" rel="noopener noreferrer" aria-label="View official results (opens in a new tab)">View official results <span aria-hidden="true">↗</span></a>
-      ) : results.status === 'announced' ? (
-        <p>Scheduled for <time dateTime={results.date}>{results.dateLabel}</time></p>
-      ) : <p>The announcement date will appear here once confirmed.</p>}
+      <h2 id="result-title">{results.status === 'published' ? 'Result published'
+        : results.status === 'unavailable' ? 'Results temporarily unavailable' : 'Results Coming Soon'}</h2>
+      <p>{results.status === 'published' ? 'Select your registration to view your result.'
+        : results.status === 'unavailable' ? 'Please try again later. You can still check other examination resources.'
+          : 'Result access is currently closed. Please check back for an official update.'}</p>
     </section>
   );
 }
@@ -38,7 +37,7 @@ export default function ScholarshipHero({ phase, actions, results, preparationKi
   const splitHeading = phase === 'EXAM_COMPLETED';
   const promoteKeys = actions.primary === 'answer-keys';
   const featureKit = actions.primary === 'preparation-kit' ? preparationKit : null;
-  const intro = phase === 'PRE_EXAM' ? (preparationKit
+  const intro = results?.status === 'published' ? 'Find your registration and view the result published by Mahavir Classes.' : phase === 'PRE_EXAM' ? (preparationKit
     ? 'Prepare for the exam with official material from Mahavir Classes.'
     : 'Take the next step towards academic excellence with the Mahaviraa Scholarship Exam.')
     : phase === 'EXAM_DAY' ? 'Wishing all Mahaviraa students the very best for their examination.'

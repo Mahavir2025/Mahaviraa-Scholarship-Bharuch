@@ -32,9 +32,25 @@ export default function CampaignActions({ actions, preparationKit, className, he
 }) {
   const promoteKeys = actions.primary === 'answer-keys';
   const promoteHall = actions.primary === 'hall-ticket';
+  const result = actions.results?.status === 'published' ? actions.results : null;
   const hallTicket = (
     <HallTicketAction available={actions.showHallTicket} emphasized={promoteHall}
       current={active === '#hall-ticket'} onClick={onNavigate} />
+  );
+
+  if (actions.primary === 'results' && result) return (
+    <div className={className}>
+      <a className={`${styles.action} ${styles.solid}`} href="/results" onClick={onNavigate}>
+        <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 3h14v18H5zM8 8h8M8 12h5M8 16h3m4-1 2 2 3-4" />
+        </svg>
+        {result.label}
+      </a>
+      {!header && <>
+        <a className={`${styles.action} ${styles.royal}`} href="#answer-keys" aria-describedby="answer-keys-status">Answer Keys <AnswerKeysIcon /></a>
+        {hallTicket}
+      </>}
+    </div>
   );
 
   return (

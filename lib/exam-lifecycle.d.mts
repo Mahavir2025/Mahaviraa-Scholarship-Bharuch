@@ -2,7 +2,10 @@ export const examIso: '2026-12-20';
 
 export type ExamPhase = 'PRE_EXAM' | 'EXAM_DAY' | 'EXAM_DATE_PASSED' | 'EXAM_COMPLETED';
 export type ReleaseGate = 'open' | 'pending' | 'invalid' | 'closed';
-export type ServiceActions = { primary: 'hall-ticket' | 'answer-keys' | 'preparation-kit' | null; showHallTicket: boolean };
+export type ResultView = { status: 'coming-soon' | 'unavailable' } |
+  { status: 'published'; publication: 'provisional' | 'final'; href: '/results'; label: 'Check Result' };
+export type ServiceActions = { primary: 'results' | 'hall-ticket' | 'answer-keys' | 'preparation-kit' | null;
+  showHallTicket: boolean; results?: ResultView | null };
 
 export type ExamSchedule = {
   endsAt: number | null;
@@ -22,4 +25,4 @@ export function resolveExamLifecycle(schedule: ExamSchedule, now: number): {
   clarificationGate: ReleaseGate;
   nextBoundary: number | null;
 };
-export function serviceActions(phase: ExamPhase, answerKeysStatus: string, hallTicketAvailable: boolean, preparationKitAvailable?: boolean): ServiceActions;
+export function serviceActions(phase: ExamPhase, answerKeysStatus: string, hallTicketAvailable: boolean, preparationKitAvailable?: boolean, results?: ResultView | null): ServiceActions;
